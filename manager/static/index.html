@@ -494,7 +494,9 @@ function watchRemoteSession(sid, hostname) {
           </div>
         `);
       } else {
-        const msg = s.status === 'denied' ? 'O colaborador recusou a solicitação de acesso remoto.' : 'Tempo esgotado sem resposta na estação.';
+        const msg = s.status === 'denied'
+          ? (s.detail && !s.detail.startsWith('recusado') ? s.detail : 'O colaborador recusou a solicitação de acesso remoto.')
+          : 'Tempo esgotado sem resposta na estação.';
         toast(msg, 'warn');
         openModal(`
           <h3 style="color:var(--err)">✖ Acesso não autorizado — ${esc(hostname)}</h3>

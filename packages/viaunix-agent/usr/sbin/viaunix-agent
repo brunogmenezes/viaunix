@@ -480,12 +480,12 @@ def run_command(cfg: dict, token: str, cmd: dict) -> None:
 
     if action == "reboot":
         post_json(result_url, {"status": "done", "output": "Reiniciando estacao..."}, hdr)
-        subprocess.Popen(["/bin/systemctl", "reboot"], env=env)
+        subprocess.Popen(["/bin/systemctl", "reboot", "-i"], env=env)
         return
 
     if action == "shutdown":
         post_json(result_url, {"status": "done", "output": "Desligando estacao..."}, hdr)
-        subprocess.Popen(["/bin/systemctl", "poweroff"], env=env)
+        subprocess.Popen(["/bin/systemctl", "poweroff", "-i"], env=env)
         return
 
     if action == "lock_screen":

@@ -5,6 +5,16 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.7] - 2026-11-30
+
+### Adicionado
+- `viaunix-gpu` 1.0.0 (incluído em `viaunix-base` 1.0.7): suporte automático a placas de vídeo e múltiplos monitores na resolução nativa — inclui `firmware-intel-graphics`, `firmware-amd-graphics`, `firmware-linux`, `mesa-vulkan-drivers`, `libgl1-mesa-dri`, `xserver-xorg-video-amdgpu`/`ati`, e serviço `viaunix-gpu-setup.service` que detecta automaticamente GPUs NVIDIA (incluindo RTX 50xx/Blackwell), configura o repositório oficial NVIDIA para Debian 13, instala `nvidia-open` (com fallback para `nvidia-driver`) e habilita `nvidia-drm.modeset=1`. Atualizável via APT (sem exigir nova ISO) e também habilitado `non-free` em `auto/config`.
+
+### Corrigido
+- `viaunix-agent` 1.2.5: adiciona `-i` (`--ignore-inhibitors`) em `systemctl reboot -i` e `systemctl poweroff -i` para que os botões **Reiniciar** e **Desligar** do Manager não sejam bloqueados pelo `gnome-session-b` quando há usuário logado.
+- `manager/static/index.html`: exibe o motivo detalhado (`s.detail`) no modal quando o acesso remoto falha tecnicamente (ex.: sessão Wayland ou nenhum usuário logado) em vez de sempre exibir "O colaborador recusou".
+- Release `v1.2.7` (`VERSION`, `viaunix-release` 1.2.7, `os-release`, `issue`, `branding.desc`).
+
 ## [1.2.6] - 2026-11-30
 
 ### Corrigido

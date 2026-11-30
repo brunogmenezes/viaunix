@@ -1,0 +1,14 @@
+[Unit]
+Description=ViaUnix - Deteccao e instalacao automatica de driver GPU (NVIDIA)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/viaunix-gpu/done
+ConditionKernelCommandLine=!boot=live
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/viaunix-gpu-setup
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

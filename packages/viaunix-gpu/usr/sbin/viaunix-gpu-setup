@@ -1,0 +1,112 @@
+#!/bin/sh
+# ViaUnix - Deteccao e instalacao automatica de driver de video NVIDIA.
+# GPUs Intel e AMD ja recebem firmware/Mesa/Xorg pelas dependencias do viaunix-gpu.
+# Em PCs com NVIDIA (ex.: RTX 20xx/30xx/40xx/50xx), configura o repositorio oficial
+# NVIDIA para Debian 13 (Trixie), instala nvidia-open e ativa nvidia-drm.modeset=1.
+set -eu
+
+STATE_DIR="/var/lib/viaunix-gpu"
+DONE_FILE="$STATE_DIR/done"
+NVIDIA_MARK="$STATE_DIR/nvidia-installed"
+LOG_TAG="viaunix-gpu-setup"
+CUDA_KEYRING_URL="https://developer.download.nvidia.com/compute/cuda/repos/debian13/x86_64/cuda-keyring_1.1-1_all.deb"
+
+log() {
+    echo "[$LOG_TAG] $*"
+    logger -t "$LOG_TAG" "$*" 2>/dev/null || true
+}
+
+mkdir -p "$STATE_DIR"
+
+# Nunca roda no ambiente Live do instalador
+if grep -q "boot=live" /proc/cmdline 2>/dev/null; then
+    log "Ambiente Live detectado; ignorando instalacao de driver."
+    exit 0
+fi
+
+# Verifica se ha GPU NVIDIA (Vendor 10de, classes VGA 0300 / 3D 0302 / Display 0380)
+NVIDIA_PCI=$(lspci -nn -d 10de: 2>/dev/null | grep -E '\[0300\]|\[0302\]|\[0380\]' || true)
+if [ -z "$NVIDIA_PCI" ]; then
+    log "Nenhuma GPU NVIDIA detectada (Intel/AMD/VM usa driver nativo)."
+    touch "$DONE_FILE"
+    exit 0
+fi
+
+log "GPU NVIDIA detectada: $NVIDIA_PCI"
+
+# Se o driver NVIDIA ja estiver carregado e operacional, nada a fazer
+if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
+    log "Driver NVIDIA ja esta ativo e funcionando."
+    touch "$NVIDIA_MARK" "$DONE_FILE"
+    exit 0
+fi
+
+# Se ja foi instalado antes, mas o modulo nao carregou (ex.: Secure Boot ativo),
+# registra aviso claro e nao entra em loop de reinstalacao.
+if [ -f "$NVIDIA_MARK" ]; then
+    if command -v mokutil >/dev/null 2>&1 && mokutil --sb-state 2>/dev/null | grep -qi "enabled"; then
+        log "AVISO: Driver NVIDIA ja instalado, mas Secure Boot esta ativo. Desative Secure Boot na BIOS ou importe /var/lib/dkms/mok.pub via mokutil."
+    else
+        log "AVISO: Driver NVIDIA ja instalado; reinicie a estacao para carregar o modulo."
+    fi
+    touch "$DONE_FILE"
+    exit 0
+fi
+
+# Aguarda conectividade com a internet (ate 60s)
+NET_OK=0
+for _i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if wget -q --spider --timeout=5 "$CUDA_KEYRING_URL" 2>/dev/null; then
+        NET_OK=1
+        break
+    fi
+    sleep 5
+done
+
+if [ "$NET_OK" -ne 1 ]; then
+    log "Sem acesso a $CUDA_KEYRING_URL no momento; tentara novamente no proximo boot."
+    exit 1
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+APT_OPTS="-o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold"
+
+log "Instalando headers do kernel e ferramentas DKMS..."
+# shellcheck disable=SC2086
+apt-get $APT_OPTS update
+# shellcheck disable=SC2086
+apt-get $APT_OPTS install -y linux-headers-amd64 build-essential dkms mokutil
+
+log "Configurando repositorio oficial NVIDIA (Debian 13)..."
+TMP_DEB=$(mktemp /tmp/cuda-keyring.XXXXXX.deb)
+trap 'rm -f "$TMP_DEB"' EXIT
+wget -qO "$TMP_DEB" "$CUDA_KEYRING_URL"
+dpkg -i "$TMP_DEB"
+rm -f "$TMP_DEB"
+
+# shellcheck disable=SC2086
+apt-get $APT_OPTS update
+
+log "Instalando driver nvidia-open..."
+# shellcheck disable=SC2086
+if ! apt-get $APT_OPTS install -y nvidia-open; then
+    log "nvidia-open falhou; tentando fallback para nvidia-driver..."
+    # shellcheck disable=SC2086
+    apt-get $APT_OPTS install -y nvidia-driver
+fi
+
+log "Habilitando nvidia-drm.modeset=1 para multiplos monitores e resolucao nativa..."
+mkdir -p /etc/modprobe.d
+cat > /etc/modprobe.d/nvidia-drm.conf <<EOF
+options nvidia-drm modeset=1
+EOF
+
+update-initramfs -u
+
+touch "$NVIDIA_MARK" "$DONE_FILE"
+if command -v mokutil >/dev/null 2>&1 && mokutil --sb-state 2>/dev/null | grep -qi "enabled"; then
+    log "Concluido! ATENCAO: Secure Boot esta ativo — desative na BIOS ou execute 'mokutil --import /var/lib/dkms/mok.pub' antes de reiniciar."
+else
+    log "Driver NVIDIA instalado com sucesso. Reinicie a estacao para ativar todos os monitores na resolucao nativa."
+fi
+exit 0
