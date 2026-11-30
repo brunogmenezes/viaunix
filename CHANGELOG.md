@@ -5,6 +5,10 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Adicionado
+- `viaunix-branding` 1.0.5: habilita por padrão os botões **Minimizar** e **Maximizar** nas barras de título das janelas do GNOME (`/etc/dconf/db/local.d/02-viaunix-window-buttons` com `button-layout='appmenu:minimize,maximize,close'`). Atualizável via APT (sem exigir nova ISO).
+- `manager/`: redesenho visual do painel web ViaUnix Manager, ordenação completa (estação, apelido, usuário, IP numérico, VPN, recursos, último contato), exclusão de estações com auditoria, apelidos/observações (`PATCH /api/machines/{id}`), console shell remoto na UI e exportação CSV do inventário.
+
 ## [1.2.7] - 2026-11-30
 
 ### Adicionado

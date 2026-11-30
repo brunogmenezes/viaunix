@@ -1,0 +1,3 @@
+# Habilita botoes de minimizar e maximizar nas janelas do GNOME por padrao
+[org/gnome/desktop/wm/preferences]
+button-layout='appmenu:minimize,maximize,close'
