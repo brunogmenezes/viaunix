@@ -5,6 +5,12 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.5] - 2026-11-30
+
+### Corrigido
+- `viaunix-agent` 1.2.3: adicionada função `find_xauthority()` que localiza automaticamente o cookie X11 real da sessão GDM3 (`/run/user/<uid>/gdm/Xauthority`, `-auth` na linha de comando do `Xorg`/`Xwayland`, processos do usuário e `/run/gdm3`), eliminando o fallback `-auth guess` que falhava com `netstat: not found` / `.Xauthority does not exist`. Atualizável via APT (sem precisar gerar nova ISO).
+- Release `v1.2.5` (`VERSION`, `viaunix-release` 1.2.5, `os-release`, `issue`, `branding.desc`).
+
 ## [1.2.4] - 2026-11-30
 
 ### Corrigido

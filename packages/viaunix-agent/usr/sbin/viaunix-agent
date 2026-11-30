@@ -200,6 +200,66 @@ def ensure_token(cfg: dict) -> str:
     return ""
 
 
+def find_xauthority(uid: int, user: str, home_dir: str, disp: str, current: str = "") -> str:
+    """Localiza o arquivo XAUTHORITY real da sessao grafica (GDM3/Xorg/Xwayland)."""
+    if current and os.path.isfile(current):
+        return current
+
+    # 1. Caminho padrao do GDM3 no Debian 13
+    gdm_auth = f"/run/user/{uid}/gdm/Xauthority"
+    if os.path.isfile(gdm_auth):
+        return gdm_auth
+
+    # 2. Extrair '-auth <caminho>' diretamente da linha de comando do Xorg/Xwayland ativo
+    for pid_dir in glob.glob("/proc/[0-9]*"):
+        try:
+            raw_cmd = open(os.path.join(pid_dir, "cmdline"), "rb").read()
+            if not raw_cmd:
+                continue
+            args = [a.decode("utf-8", errors="ignore") for a in raw_cmd.split(b"\x00") if a]
+            if not args:
+                continue
+            exe = os.path.basename(args[0])
+            if exe not in ("Xorg", "X", "Xwayland"):
+                continue
+            if disp and disp not in args:
+                continue
+            if "-auth" in args:
+                idx = args.index("-auth")
+                if idx + 1 < len(args) and os.path.isfile(args[idx + 1]):
+                    return args[idx + 1]
+        except OSError:
+            continue
+
+    # 3. Procurar XAUTHORITY em qualquer processo do usuario logado
+    for pid_dir in glob.glob("/proc/[0-9]*"):
+        try:
+            if os.stat(pid_dir).st_uid != uid:
+                continue
+            raw_env = open(os.path.join(pid_dir, "environ"), "rb").read().split(b"\x00")
+            for item in raw_env:
+                if item.startswith(b"XAUTHORITY="):
+                    cand = item.split(b"=", 1)[1].decode("utf-8", errors="ignore")
+                    if cand and os.path.isfile(cand):
+                        return cand
+        except OSError:
+            continue
+
+    # 4. Outros caminhos comuns (Xwayland, ~/.Xauthority, /run/gdm3)
+    patterns = [
+        f"/run/user/{uid}/.mutter-Xwaylandauth.*",
+        f"{home_dir}/.Xauthority",
+        f"/run/gdm3/auth-for-{user}-*/database",
+    ]
+    for pat in patterns:
+        matches = sorted(glob.glob(pat), key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0, reverse=True)
+        for m in matches:
+            if os.path.isfile(m):
+                return m
+
+    return ""
+
+
 def find_graphical_session() -> tuple[str, int, dict]:
     """Localiza o usuario logado no GNOME e extrai o ambiente grafico real do gnome-shell."""
     keep_keys = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
@@ -227,6 +287,11 @@ def find_graphical_session() -> tuple[str, int, dict]:
                 proc_env["HOME"] = pw.pw_dir
                 proc_env["USER"] = pw.pw_name
                 proc_env["PATH"] = "/usr/local/bin:/usr/bin:/bin"
+                xauth = find_xauthority(
+                    uid, pw.pw_name, pw.pw_dir, proc_env.get("DISPLAY", ""), proc_env.get("XAUTHORITY", "")
+                )
+                if xauth:
+                    proc_env["XAUTHORITY"] = xauth
                 return pw.pw_name, uid, proc_env
         except OSError:
             continue
@@ -251,18 +316,18 @@ def find_graphical_session() -> tuple[str, int, dict]:
             )
             kv = dict(l.split("=", 1) for l in props.splitlines() if "=" in l)
             if kv.get("Type") in ("x11", "wayland") and kv.get("State") == "active":
+                disp = kv.get("Display") or ":0"
                 env = {
                     "PATH": "/usr/local/bin:/usr/bin:/bin",
                     "HOME": pw.pw_dir,
                     "USER": user,
-                    "DISPLAY": kv.get("Display") or ":0",
+                    "DISPLAY": disp,
                     "XDG_RUNTIME_DIR": f"/run/user/{uid}",
                     "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{uid}/bus",
                 }
-                for cand in (f"/run/user/{uid}/gdm/Xauthority", f"{pw.pw_dir}/.Xauthority"):
-                    if os.path.isfile(cand):
-                        env["XAUTHORITY"] = cand
-                        break
+                xauth = find_xauthority(uid, user, pw.pw_dir, disp)
+                if xauth:
+                    env["XAUTHORITY"] = xauth
                 return user, uid, env
     except Exception:
         pass
@@ -335,8 +400,20 @@ def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
         vnc_args += ["-auth", "guess"]
 
     env_args = [f"{k}={v}" for k, v in env.items()]
-    vnc_cmd = ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env"] + env_args + vnc_args
-    vnc_proc = subprocess.Popen(vnc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    run_as_user = True
+    if xauth and os.path.isfile(xauth):
+        try:
+            if os.stat(xauth).st_uid != _uid:
+                run_as_user = False
+        except OSError:
+            pass
+    if run_as_user:
+        vnc_cmd = ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env"] + env_args + vnc_args
+        vnc_proc = subprocess.Popen(vnc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    else:
+        vnc_env = dict(os.environ)
+        vnc_env.update(env)
+        vnc_proc = subprocess.Popen(vnc_args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=vnc_env)
 
     # Aguarda x11vnc abrir a porta local (ate 5s)
     ready = False
@@ -354,7 +431,10 @@ def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
     if not ready:
         err_v = (vnc_proc.stderr.read() if vnc_proc.stderr else "").strip()
         vnc_proc.terminate()
-        post_json(respond_url, {"approved": False, "station_user": user, "detail": f"x11vnc falhou: {err_v[-120:]}"}, hdr)
+        ctx_info = f"disp={disp} xauth={xauth or 'none'}"
+        if env.get("WAYLAND_DISPLAY"):
+            ctx_info += f" wayland={env['WAYLAND_DISPLAY']}"
+        post_json(respond_url, {"approved": False, "station_user": user, "detail": f"x11vnc falhou ({ctx_info}): {err_v[-120:]}"}, hdr)
         return
 
     post_json(
