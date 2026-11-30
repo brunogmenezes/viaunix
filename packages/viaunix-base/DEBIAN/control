@@ -1,5 +1,5 @@
 Package: viaunix-base
-Version: 1.0.7
+Version: 1.0.8
 Architecture: all
 Maintainer: brunogmenezes <brunogmenezes@hotmail.com>
 Section: metapackages
@@ -14,7 +14,8 @@ Depends: viaunix-archive-keyring, viaunix-release, viaunix-firewall, viaunix-bra
  fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-liberation2, fonts-noto,
  openvpn, network-manager-openvpn, network-manager-openvpn-gnome, openvpn-systemd-resolved,
  nftables, fail2ban, apparmor, apparmor-profiles, apparmor-utils,
- systemd-timesyncd, sudo, curl, wget, git, htop, unzip, p7zip-full
+ systemd-timesyncd, sudo, curl, wget, git, htop, unzip, p7zip-full,
+ traceroute, bind9-dnsutils, mtr-tiny
 Description: Metapacote do ViaUnix (desktop corporativo)
  Traz tudo que define o ViaUnix: GNOME pt-BR, LibreOffice completo, OpenVPN,
  firewall, identidade visual e o repositorio de atualizacoes. Para adicionar
