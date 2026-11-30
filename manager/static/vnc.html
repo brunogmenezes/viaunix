@@ -5,32 +5,42 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tela Remota — ViaUnix Manager</title>
 <style>
-  * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-  html, body { margin: 0; padding: 0; height: 100%; background: #040b16; color: #eef4ff; overflow: hidden; display: flex; flex-direction: column; }
+  * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  html, body { margin: 0; padding: 0; height: 100%; background: #050c18; color: #eef4ff; overflow: hidden; display: flex; flex-direction: column; }
   .bar {
-    background: #0c1b33; border-bottom: 1px solid #1d3b6b; padding: 8px 16px;
+    background: rgba(10, 21, 38, 0.96);
+    border-bottom: 1px solid rgba(148, 180, 226, 0.18);
+    padding: 9px 18px;
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
   }
-  .info { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: #f1c40f; }
-  .dot.ok { background: #2ecc71; box-shadow: 0 0 8px #2ecc71; }
-  .dot.err { background: #e74c3c; }
-  .btns { display: flex; gap: 8px; }
-  button {
-    cursor: pointer; border: 0; border-radius: 6px; padding: 6px 12px;
-    font-weight: 600; font-size: 12px; background: #1d3b6b; color: #eef4ff;
+  .info { display: flex; align-items: center; gap: 10px; font-size: 13px; min-width: 0; }
+  .brand-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 9px; border-radius: 7px; font-size: 11px; font-weight: 800;
+    background: linear-gradient(135deg, #ff9f1a, #f59e0b); color: #06101f;
   }
-  button:hover { filter: brightness(1.15); }
-  button.danger { background: #e74c3c; color: #fff; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #eab308; flex-shrink: 0; }
+  .dot.ok { background: #22c55e; box-shadow: 0 0 10px rgba(34, 197, 94, 0.8); }
+  .dot.err { background: #ef4444; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    cursor: pointer; border: 1px solid rgba(148, 180, 226, 0.22); border-radius: 8px; padding: 6px 12px;
+    font-weight: 600; font-size: 12px; background: rgba(255, 255, 255, 0.05); color: #eef4ff;
+    transition: filter .15s, background .15s;
+  }
+  button:hover { background: rgba(255, 255, 255, 0.11); }
+  button.danger { background: linear-gradient(135deg, #ef4444, #dc2626); border-color: transparent; color: #fff; }
+  button.danger:hover { filter: brightness(1.1); }
   #screen { flex: 1; width: 100%; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 </style>
 </head>
 <body>
 <div class="bar">
   <div class="info">
+    <span class="brand-pill">ViaUnix</span>
     <span class="dot" id="dot"></span>
     <strong id="title">Conectando...</strong>
-    <span id="status" style="color:#8ea9d4">Iniciando túnel seguro...</span>
+    <span id="status" style="color:#849ec6">Iniciando túnel seguro...</span>
   </div>
   <div class="btns">
     <button onclick="toggleScale()" id="btnScale">Ajustar tela: ON</button>

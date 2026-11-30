@@ -198,6 +198,8 @@ def init_db() -> None:
                 );
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS vpn_ip TEXT NOT NULL DEFAULT '';
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS rustdesk_id TEXT NOT NULL DEFAULT '';
+                ALTER TABLE machines ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '';
+                ALTER TABLE machines ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT '';
 
                 CREATE TABLE IF NOT EXISTS commands (
                     id SERIAL PRIMARY KEY,
@@ -346,6 +348,11 @@ class RemoteRespondBody(BaseModel):
     rustdesk_id: str = ""
     otp: str = ""
     detail: str = ""
+
+
+class MachineUpdateBody(BaseModel):
+    display_name: Optional[str] = None
+    notes: Optional[str] = None
 
 
 ALLOWED_ACTIONS = {"reboot", "shutdown", "apt_upgrade", "lock_screen", "rotate_password", "shell"}
@@ -650,9 +657,10 @@ def list_machines(admin: str = Depends(require_admin)):
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
-                SELECT id, hostname, usuario, mac, serial, ip_origem, ip_local, vpn_ip,
-                       rustdesk_id, logged_user, os_version, cpu_percent, mem_percent,
-                       disk_percent, uptime_sec, last_seen, instalado_em, created_at
+                SELECT id, hostname, display_name, notes, usuario, mac, serial,
+                       ip_origem, ip_local, vpn_ip, rustdesk_id, logged_user,
+                       os_version, cpu_percent, mem_percent, disk_percent,
+                       uptime_sec, last_seen, instalado_em, created_at
                 FROM machines
                 ORDER BY last_seen DESC NULLS LAST, id DESC
             """)
@@ -668,6 +676,119 @@ def list_machines(admin: str = Depends(require_admin)):
         item["created_at"] = r["created_at"].isoformat() if r["created_at"] else None
         out.append(item)
     return {"machines": out}
+
+
+@app.get("/api/machines/export.csv")
+def export_machines_csv(admin: str = Depends(require_admin)):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("""
+                SELECT hostname, display_name, usuario, logged_user, ip_local, ip_origem, vpn_ip,
+                       mac, serial, os_version, cpu_percent, mem_percent, disk_percent,
+                       uptime_sec, last_seen, instalado_em, notes
+                FROM machines
+                ORDER BY hostname ASC
+            """)
+            rows = cur.fetchall()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "hostname", "apelido", "status", "usuario_logado", "admin_local",
+        "ip_local", "ip_origem", "vpn_ip", "mac", "serial", "sistema",
+        "cpu_pct", "ram_pct", "disco_pct", "uptime_seg", "ultimo_contato",
+        "instalado_em", "observacoes",
+    ])
+    for r in rows:
+        ls = r["last_seen"]
+        online = bool(ls and (now - ls).total_seconds() <= 30)
+        writer.writerow([
+            r["hostname"],
+            r["display_name"],
+            "online" if online else "offline",
+            r["logged_user"],
+            r["usuario"],
+            r["ip_local"],
+            r["ip_origem"],
+            r["vpn_ip"],
+            r["mac"],
+            r["serial"],
+            r["os_version"],
+            r["cpu_percent"] if r["cpu_percent"] is not None else "",
+            r["mem_percent"] if r["mem_percent"] is not None else "",
+            r["disk_percent"] if r["disk_percent"] is not None else "",
+            r["uptime_sec"] if r["uptime_sec"] is not None else "",
+            ls.isoformat() if ls else "",
+            r["instalado_em"],
+            r["notes"],
+        ])
+    return PlainTextResponse(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=viaunix-estacoes.csv"},
+    )
+
+
+@app.patch("/api/machines/{machine_id}")
+def update_machine(machine_id: int, body: MachineUpdateBody, request: Request, admin: str = Depends(require_admin)):
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT id, hostname, display_name, notes FROM machines WHERE id=%s", (machine_id,))
+            m = cur.fetchone()
+            if not m:
+                raise HTTPException(status_code=404, detail="Maquina nao encontrada")
+
+            new_name = m["display_name"] if body.display_name is None else body.display_name.strip()[:80]
+            new_notes = m["notes"] if body.notes is None else body.notes.strip()[:500]
+            cur.execute(
+                "UPDATE machines SET display_name=%s, notes=%s WHERE id=%s",
+                (new_name, new_notes, machine_id),
+            )
+            add_audit(
+                cur,
+                admin,
+                "update_machine",
+                m["hostname"],
+                client_ip(request),
+                f"apelido={new_name or '-'}" + (f" notas={new_notes[:80]}" if new_notes else ""),
+            )
+    return {"ok": True, "id": machine_id, "hostname": m["hostname"], "display_name": new_name, "notes": new_notes}
+
+
+@app.delete("/api/machines/{machine_id}")
+async def delete_machine(machine_id: int, request: Request, admin: str = Depends(require_admin)):
+    active_sids: list[int] = []
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                "SELECT id, hostname, display_name, usuario, ip_local, mac FROM machines WHERE id=%s",
+                (machine_id,),
+            )
+            m = cur.fetchone()
+            if not m:
+                raise HTTPException(status_code=404, detail="Maquina nao encontrada")
+
+            cur.execute("SELECT id FROM remote_sessions WHERE machine_id=%s AND status='approved'", (machine_id,))
+            active_sids = [r["id"] for r in cur.fetchall()]
+
+            cur.execute("DELETE FROM machines WHERE id=%s", (machine_id,))
+            details = f"apelido={m['display_name'] or '-'} usuario={m['usuario']} ip={m['ip_local'] or '-'} mac={m['mac'] or '-'}"
+            add_audit(cur, admin, "delete_machine", m["hostname"], client_ip(request), details)
+
+    for sid in active_sids:
+        slot = ACTIVE_VNC.pop(sid, None)
+        if slot:
+            slot["done"].set()
+            for key in ("viewer", "agent"):
+                ws = slot.get(key)
+                if ws:
+                    try:
+                        await ws.close()
+                    except Exception:
+                        pass
+
+    return {"ok": True, "deleted": m["hostname"]}
 
 
 @app.post("/api/machines/{machine_id}/reveal")

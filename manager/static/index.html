@@ -6,193 +6,1081 @@
 <title>ViaUnix Manager — Central de Gestão</title>
 <style>
   :root {
-    --bg: #06101f; --surface: #0c1b33; --surface2: #112647; --border: #1d3b6b;
-    --text: #eef4ff; --muted: #8ea9d4; --accent: #ff9f1a; --accent-hover: #ffb347;
-    --ok: #2ecc71; --warn: #f1c40f; --err: #e74c3c; --blue: #2e86de;
-    --shadow: 0 12px 32px rgba(0,0,0,.45);
+    --bg: #050c18;
+    --bg-elev: #0a1526;
+    --surface: #0d1b30;
+    --surface2: #12243f;
+    --surface3: #172e50;
+    --border: rgba(148, 180, 226, 0.16);
+    --border-strong: rgba(148, 180, 226, 0.28);
+    --text: #eef4ff;
+    --text-soft: #c7d7f0;
+    --muted: #849ec6;
+    --accent: #ff9f1a;
+    --accent-soft: rgba(255, 159, 26, 0.14);
+    --ok: #22c55e;
+    --ok-soft: rgba(34, 197, 94, 0.14);
+    --warn: #eab308;
+    --warn-soft: rgba(234, 179, 8, 0.15);
+    --err: #ef4444;
+    --err-soft: rgba(239, 68, 68, 0.15);
+    --blue: #38bdf8;
+    --blue-solid: #2563eb;
+    --blue-soft: rgba(56, 189, 248, 0.14);
+    --shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
+    --shadow-sm: 0 8px 20px rgba(0, 0, 0, 0.32);
+    --radius: 14px;
+    --radius-sm: 9px;
   }
-  * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
-  body { margin: 0; background: radial-gradient(circle at top right, #0e284e 0%, var(--bg) 55%); color: var(--text); min-height: 100vh; }
-  header {
-    background: rgba(12, 27, 51, 0.9); backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border); padding: 14px 28px;
-    display: flex; justify-content: space-between; align-items: center;
-    position: sticky; top: 0; z-index: 30;
+
+  * {
+    box-sizing: border-box;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
   }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .brand-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
-  .brand h1 { margin: 0; font-size: 18px; letter-spacing: .4px; font-weight: 700; }
-  .brand span { font-size: 12px; color: var(--muted); font-weight: 500; }
-  main { max-width: 1360px; margin: 26px auto; padding: 0 22px 48px; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    color: var(--text);
+    background:
+      radial-gradient(900px 520px at 88% -8%, rgba(37, 99, 235, 0.22), transparent 62%),
+      radial-gradient(640px 420px at 8% -10%, rgba(255, 159, 26, 0.08), transparent 60%),
+      var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .num-tab { font-variant-numeric: tabular-nums; }
   .hidden { display: none !important; }
 
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); }
-  .login-wrap { max-width: 400px; margin: 84px auto; }
-  .login-wrap h2 { margin: 0 0 6px; font-size: 22px; }
-  .login-wrap p { margin: 0 0 18px; font-size: 13px; color: var(--muted); }
-
-  label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 12px; text-transform: uppercase; letter-spacing: .4px; }
-  input, textarea {
-    width: 100%; padding: 10px 12px; margin-top: 6px; border-radius: 8px;
-    border: 1px solid var(--border); background: #071325; color: var(--text); font-size: 14px;
-    transition: border-color .15s;
+  /* Header */
+  header {
+    background: rgba(8, 17, 32, 0.84);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 40;
   }
-  input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+  }
+
+  .brand-logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #ff9f1a 0%, #f97316 100%);
+    color: #071120;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 22px rgba(255, 159, 26, 0.34);
+    flex-shrink: 0;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 17px;
+    letter-spacing: 0.2px;
+    font-weight: 800;
+    line-height: 1.15;
+  }
+
+  .brand span {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+    margin-top: 2px;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: rgba(34, 197, 94, 0.12);
+    border: 1px solid rgba(34, 197, 94, 0.28);
+    color: var(--ok);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .live-pill:hover { filter: brightness(1.12); }
+  .live-pill.paused {
+    background: rgba(132, 158, 198, 0.1);
+    border-color: var(--border);
+    color: var(--muted);
+  }
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .live-pill:not(.paused) .live-dot {
+    animation: pulseRing 2s infinite;
+  }
+  @keyframes pulseRing {
+    0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.65); }
+    70% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+  }
+
+  .user-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px 4px 5px;
+    border-radius: 999px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-soft);
+  }
+  .user-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #2563eb, #38bdf8);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  /* Layout */
+  main {
+    max-width: 1440px;
+    margin: 24px auto;
+    padding: 0 24px 56px;
+  }
+
+  .card {
+    background: linear-gradient(180deg, rgba(16, 33, 59, 0.92) 0%, rgba(11, 24, 44, 0.96) 100%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+
+  /* Login */
+  .login-wrap {
+    max-width: 420px;
+    margin: 72px auto;
+    padding: 28px;
+    position: relative;
+    overflow: hidden;
+  }
+  .login-wrap::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--blue));
+  }
+  .login-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .login-wrap h2 { margin: 0; font-size: 21px; font-weight: 800; }
+  .login-wrap p { margin: 4px 0 18px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .login-foot {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Form controls */
+  label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-top: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.55px;
+  }
+  input, textarea, select {
+    width: 100%;
+    padding: 10px 12px;
+    margin-top: 6px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: #06101f;
+    color: var(--text);
+    font-size: 13.5px;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  input:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(255, 159, 26, 0.16);
+  }
+  textarea { resize: vertical; min-height: 72px; line-height: 1.45; }
+  select { cursor: pointer; }
+
+  /* Buttons */
   button {
-    cursor: pointer; border: 0; border-radius: 8px; padding: 9px 14px;
-    font-weight: 600; font-size: 13px; background: var(--blue); color: #fff;
-    transition: transform .08s, filter .15s, background .15s; display: inline-flex; align-items: center; gap: 6px;
+    cursor: pointer;
+    border: 0;
+    border-radius: var(--radius-sm);
+    padding: 9px 14px;
+    font-weight: 600;
+    font-size: 13px;
+    background: var(--blue-solid);
+    color: #fff;
+    transition: transform 0.08s, filter 0.15s, background 0.15s, border-color 0.15s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
   }
-  button:hover { filter: brightness(1.12); }
-  button:active { transform: scale(.98); }
-  button:disabled { opacity: .5; cursor: not-allowed; }
-  button.accent { background: var(--accent); color: #06101f; }
-  button.ok { background: var(--ok); color: #06101f; }
-  button.danger { background: var(--err); color: #fff; }
-  button.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
-  button.sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+  button svg { width: 15px; height: 15px; flex-shrink: 0; }
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  button:disabled { opacity: 0.42; cursor: not-allowed; }
+  button.accent { background: linear-gradient(135deg, #ff9f1a, #f59e0b); color: #06101f; font-weight: 700; }
+  button.ok { background: linear-gradient(135deg, #22c55e, #16a34a); color: #04130a; font-weight: 700; }
+  button.danger { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; }
+  button.danger-soft { background: var(--err-soft); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
+  button.danger-soft:hover:not(:disabled) { background: rgba(239, 68, 68, 0.25); color: #fff; }
+  button.ghost { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border); color: var(--text-soft); }
+  button.ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.07); border-color: var(--border-strong); color: var(--text); }
+  button.sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; }
+  button.sm svg { width: 14px; height: 14px; }
+  button.icon-btn { padding: 6px 8px; }
 
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 20px; }
-  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; position: relative; overflow: hidden; }
-  .kpi .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; font-weight: 700; }
-  .kpi .num { font-size: 30px; font-weight: 800; margin-top: 6px; }
+  /* KPI Cards */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 520px) { .kpis { grid-template-columns: 1fr; } }
+
+  .kpi {
+    background: linear-gradient(180deg, rgba(16, 33, 59, 0.9), rgba(10, 22, 41, 0.95));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    transition: transform 0.14s, border-color 0.16s, box-shadow 0.16s;
+    text-align: left;
+  }
+  .kpi:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-sm);
+  }
+  .kpi.active {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), var(--shadow-sm);
+  }
+  .kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .kpi .lbl {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.65px;
+    font-weight: 700;
+  }
+  .kpi-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--blue-soft);
+    color: var(--blue);
+  }
+  .kpi.on .kpi-icon { background: var(--ok-soft); color: var(--ok); }
+  .kpi.off .kpi-icon { background: var(--err-soft); color: var(--err); }
+  .kpi.vpn .kpi-icon { background: var(--accent-soft); color: var(--accent); }
+  .kpi .num {
+    font-size: 30px;
+    font-weight: 800;
+    margin-top: 8px;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
   .kpi.on .num { color: var(--ok); }
   .kpi.off .num { color: var(--err); }
   .kpi.vpn .num { color: var(--accent); }
+  .kpi .meta {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 6px;
+  }
 
-  .nav-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-  .tabs { display: flex; gap: 8px; }
-  .tabs button.active { background: var(--accent); color: #06101f; }
+  /* Navigation */
+  .nav-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .tabs {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+  }
+  .tabs button {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .tabs button:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); filter: none; }
+  .tabs button.active {
+    background: var(--accent);
+    color: #06101f;
+    font-weight: 700;
+  }
+  .tab-count {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    font-variant-numeric: tabular-nums;
+  }
+  .tabs button.active .tab-count {
+    background: rgba(6, 16, 31, 0.2);
+    color: #06101f;
+  }
 
-  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
-  .toolbar input { max-width: 340px; margin-top: 0; }
-  .pills { display: flex; gap: 6px; }
-  .pill { background: #071325; border: 1px solid var(--border); color: var(--muted); padding: 6px 12px; border-radius: 999px; font-size: 12px; }
-  .pill.active { background: var(--surface2); color: var(--text); border-color: var(--accent); }
+  .sync-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
 
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid rgba(29,59,107,.55); vertical-align: middle; }
-  th { color: var(--muted); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; }
-  tbody tr:hover { background: rgba(255,255,255,.025); }
+  /* Toolbar */
+  .toolbar {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 14px;
+  }
 
-  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-  .badge.on { background: rgba(46,204,113,.16); color: var(--ok); }
-  .badge.off { background: rgba(231,76,60,.16); color: var(--err); }
-  .badge.vpn { background: rgba(255,159,26,.16); color: var(--accent); }
-  .badge.warn { background: rgba(241,196,15,.16); color: var(--warn); }
-  .pulse { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .search-box {
+    position: relative;
+    flex: 1 1 260px;
+    max-width: 380px;
+  }
+  .search-box svg {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 15px;
+    height: 15px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .search-box input {
+    margin-top: 0;
+    padding: 8px 32px 8px 34px;
+    font-size: 13px;
+  }
+  .search-clear {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    color: var(--muted);
+    padding: 3px 6px;
+    font-size: 14px;
+    border-radius: 6px;
+  }
+  .search-clear:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
 
-  .bars { display: flex; flex-direction: column; gap: 4px; min-width: 125px; }
-  .bar-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
-  .bar-track { flex: 1; height: 5px; background: #071325; border-radius: 4px; overflow: hidden; }
-  .bar-fill { height: 100%; background: var(--blue); border-radius: 4px; }
-  .bar-fill.high { background: var(--err); }
-  .bar-fill.med { background: var(--warn); }
+  .pills {
+    display: inline-flex;
+    gap: 4px;
+    background: #06101f;
+    border: 1px solid var(--border);
+    padding: 3px;
+    border-radius: 999px;
+  }
+  .pill {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pill:hover { color: var(--text); filter: none; }
+  .pill.active {
+    background: var(--surface3);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px rgba(255, 159, 26, 0.45);
+  }
 
-  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-  .sub { font-size: 11px; color: var(--muted); }
+  .sort-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+  .sort-label {
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .sort-select {
+    width: auto;
+    min-width: 162px;
+    margin-top: 0;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    border-radius: 8px;
+  }
 
-  /* Modais */
+  .results-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .link-btn {
+    background: transparent;
+    border: 0;
+    color: var(--accent);
+    padding: 2px 6px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .link-btn:hover { text-decoration: underline; filter: none; }
+
+  /* Tables */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    background: rgba(5, 12, 24, 0.45);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    text-align: left;
+    padding: 12px 12px;
+    border-bottom: 1px solid rgba(148, 180, 226, 0.1);
+    vertical-align: middle;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  th {
+    background: rgba(14, 29, 53, 0.85);
+    color: var(--muted);
+    font-weight: 700;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.55px;
+    white-space: nowrap;
+    user-select: none;
+  }
+  th.sortable {
+    cursor: pointer;
+    transition: color 0.15s, background 0.15s;
+  }
+  th.sortable:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  th.sortable.sorted {
+    color: var(--accent);
+  }
+  .sort-arrow {
+    display: inline-block;
+    margin-left: 4px;
+    opacity: 0.45;
+    font-size: 11px;
+  }
+  th.sortable.sorted .sort-arrow {
+    opacity: 1;
+    color: var(--accent);
+  }
+
+  tbody tr { transition: background 0.12s; }
+  tbody tr:hover { background: rgba(56, 189, 248, 0.045); }
+
+  /* Station cell */
+  .station-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    font-size: 13.5px;
+    color: var(--text);
+    cursor: pointer;
+    transition: color 0.12s;
+  }
+  .station-title:hover { color: var(--accent); }
+  .host-chip {
+    display: inline-block;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(148, 180, 226, 0.1);
+    color: var(--text-soft);
+    border: 1px solid rgba(148, 180, 226, 0.16);
+    font-weight: 600;
+  }
+  .note-snippet {
+    font-size: 11px;
+    color: #fbbf24;
+    margin-top: 3px;
+    max-width: 260px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* User cell */
+  .user-cell {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .mini-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    color: var(--blue);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    flex-shrink: 0;
+  }
+  .mini-avatar.empty {
+    background: rgba(132, 158, 198, 0.1);
+    border-color: var(--border);
+    color: var(--muted);
+  }
+
+  /* Copyable chips */
+  .copy-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    padding: 2px 6px;
+    margin: -2px -6px;
+    border-radius: 6px;
+    transition: background 0.12s, color 0.12s;
+  }
+  .copy-chip:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--accent);
+  }
+  .copy-chip svg { width: 12px; height: 12px; opacity: 0.45; }
+  .copy-chip:hover svg { opacity: 1; }
+
+  /* Badges */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.25px;
+    white-space: nowrap;
+  }
+  .badge.on { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(34, 197, 94, 0.28); }
+  .badge.off { background: var(--err-soft); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.26); }
+  .badge.vpn { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(255, 159, 26, 0.28); }
+  .badge.warn { background: var(--warn-soft); color: #facc15; border: 1px solid rgba(234, 179, 8, 0.28); }
+  .badge.info { background: var(--blue-soft); color: var(--blue); border: 1px solid rgba(56, 189, 248, 0.28); }
+  .pulse { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge.on .pulse { animation: pulseRing 2s infinite; }
+
+  /* Resource bars */
+  .bars { display: flex; flex-direction: column; gap: 5px; min-width: 132px; }
+  .bar-row { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar-track { flex: 1; height: 6px; background: #06101f; border-radius: 999px; overflow: hidden; border: 1px solid rgba(148, 180, 226, 0.08); }
+  .bar-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #38bdf8); border-radius: 999px; transition: width 0.35s ease; }
+  .bar-fill.med { background: linear-gradient(90deg, #d97706, #fbbf24); }
+  .bar-fill.high { background: linear-gradient(90deg, #dc2626, #f87171); }
+
+  .actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+  .sub { font-size: 11.5px; color: var(--muted); }
+  .empty-state {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .empty-state strong { display: block; color: var(--text-soft); font-size: 14px; margin-bottom: 4px; }
+
+  /* Floating action menu (never clipped by table scroll) */
+  .dropdown-menu {
+    position: fixed;
+    min-width: 224px;
+    background: var(--surface2);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 6px;
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+    z-index: 80;
+    animation: pop 0.11s ease-out;
+  }
+  .dropdown-head {
+    padding: 6px 10px 8px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+  .dropdown-head strong { display: block; font-size: 12.5px; color: var(--text); }
+  .dropdown-head span { font-size: 11px; color: var(--muted); }
+  .dropdown-item {
+    width: 100%;
+    justify-content: flex-start;
+    background: transparent;
+    border: 0;
+    color: var(--text-soft);
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    gap: 9px;
+  }
+  .dropdown-item:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    filter: none;
+  }
+  .dropdown-item.danger-item { color: #fca5a5; }
+  .dropdown-item.danger-item:hover:not(:disabled) { background: rgba(239, 68, 68, 0.18); color: #fff; }
+  .dropdown-div { height: 1px; background: var(--border); margin: 5px 4px; }
+
+  /* Modals */
   .modal-bg {
-    position: fixed; inset: 0; background: rgba(3, 8, 18, .78); backdrop-filter: blur(4px);
-    display: flex; align-items: center; justify-content: center; z-index: 60; padding: 16px;
+    position: fixed;
+    inset: 0;
+    background: rgba(3, 8, 18, 0.78);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 90;
+    padding: 16px;
   }
   .modal {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-    max-width: 640px; width: 100%; max-height: 90vh; overflow-y: auto; padding: 24px;
-    box-shadow: var(--shadow); animation: pop .14s ease-out;
+    background: linear-gradient(180deg, #10203a 0%, #0b172b 100%);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    max-width: 680px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 24px;
+    box-shadow: 0 28px 64px rgba(0, 0, 0, 0.65);
+    animation: pop 0.14s ease-out;
   }
-  @keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
-  .modal h3 { margin: 0 0 8px; font-size: 18px; }
-  .modal-footer { margin-top: 20px; display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  @keyframes pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+  .modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .modal h3 { margin: 0; font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+  .modal-close {
+    background: transparent;
+    color: var(--muted);
+    padding: 4px 8px;
+    font-size: 18px;
+    line-height: 1;
+    border-radius: 8px;
+  }
+  .modal-close:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+  .modal-footer {
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .callout {
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    margin: 12px 0;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .callout.warn {
+    background: rgba(234, 179, 8, 0.1);
+    border-color: rgba(234, 179, 8, 0.35);
+    color: #fde68a;
+  }
+  .callout.danger {
+    background: rgba(239, 68, 68, 0.1);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #fecaca;
+  }
+
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  @media (max-width: 560px) { .info-grid { grid-template-columns: 1fr; } }
+  .info-item {
+    background: rgba(5, 12, 24, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .info-item .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; }
+  .info-item .v { font-size: 13px; color: var(--text); margin-top: 4px; word-break: break-all; }
 
   .secret-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
-  .secret-row code { flex: 1; background: #06101f; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 13px; color: var(--accent); word-break: break-all; }
-  pre { background: #050d1a; border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; margin: 8px 0 0; }
+  .secret-row code {
+    flex: 1;
+    background: #050d1a;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--accent);
+    word-break: break-all;
+  }
 
-  /* Toasts (substitui alert()) */
-  #toastStack { position: fixed; top: 18px; right: 20px; z-index: 90; display: flex; flex-direction: column; gap: 10px; max-width: 380px; }
+  .quick-cmds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .quick-cmd {
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    color: var(--blue);
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .quick-cmd:hover { background: rgba(56, 189, 248, 0.2); color: #fff; }
+
+  pre {
+    background: #040a14;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 12px;
+    overflow-x: auto;
+    font-size: 12px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    margin: 8px 0 0;
+    color: #dbeafe;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  /* Toasts */
+  #toastStack {
+    position: fixed;
+    top: 18px;
+    right: 20px;
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 390px;
+  }
   .toast {
-    background: var(--surface2); border: 1px solid var(--border); border-left: 4px solid var(--blue);
-    border-radius: 10px; padding: 12px 16px; box-shadow: var(--shadow); font-size: 13px;
-    animation: slideIn .18s ease-out;
+    background: var(--surface2);
+    border: 1px solid var(--border-strong);
+    border-left: 4px solid var(--blue);
+    border-radius: 10px;
+    padding: 12px 15px;
+    box-shadow: var(--shadow);
+    font-size: 13px;
+    line-height: 1.4;
+    animation: slideIn 0.18s ease-out;
   }
   .toast.ok { border-left-color: var(--ok); }
   .toast.err { border-left-color: var(--err); }
   .toast.warn { border-left-color: var(--accent); }
   @keyframes slideIn { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: translateX(0); } }
 
-  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.25); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
+  .spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.22);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    flex-shrink: 0;
+  }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
 <div id="toastStack"></div>
+<div id="actionMenu" class="dropdown-menu hidden"></div>
 
 <header>
   <div class="brand">
-    <div class="brand-dot"></div>
+    <div class="brand-logo" aria-hidden="true">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2L3 7v6c0 5.25 3.83 10.17 9 11 5.17-.83 9-5.75 9-11V7l-9-5z"/>
+        <path d="M8.5 11.5l2.5 2.5 4.8-5"/>
+      </svg>
+    </div>
     <div>
       <h1>ViaUnix Manager</h1>
-      <span>Gestão Corporativa &amp; Acesso Remoto Auditado</span>
+      <span>Gestão Corporativa de Estações &amp; Acesso Remoto Auditado</span>
     </div>
   </div>
-  <div id="userBar" class="hidden" style="display:flex;gap:12px;align-items:center;">
-    <span id="userName" class="sub" style="font-size:13px"></span>
-    <button class="ghost sm" onclick="doLogout()">Sair</button>
+  <div id="userBar" class="header-right hidden">
+    <button id="liveToggle" class="live-pill" onclick="togglePolling()" title="Pausar ou retomar atualização automática">
+      <span class="live-dot"></span>
+      <span id="liveLabel">Ao vivo · 5s</span>
+    </button>
+    <div class="user-chip">
+      <span class="user-avatar" id="userAvatar">A</span>
+      <span id="userName">admin</span>
+    </div>
+    <button class="ghost sm" onclick="doLogout()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      Sair
+    </button>
   </div>
 </header>
 
 <main>
   <!-- Login -->
   <section id="loginView" class="card login-wrap">
-    <h2>Acesso Administrativo</h2>
+    <div class="login-head">
+      <div class="brand-logo" style="width:34px;height:34px;border-radius:9px">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+        </svg>
+      </div>
+      <h2>Acesso Administrativo</h2>
+    </div>
     <p>Entre com seu usuário de TI (API Júpiter) ou conta local de emergência.</p>
     <form onsubmit="doLogin(event)">
-      <label>Usuário</label>
-      <input id="u" autocomplete="username" required>
-      <label>Senha</label>
-      <input id="p" type="password" autocomplete="current-password" required>
-      <button id="loginBtn" class="accent" style="width:100%;justify-content:center;margin-top:18px" type="submit">Entrar no Painel</button>
+      <label for="u">Usuário</label>
+      <input id="u" autocomplete="username" placeholder="Seu usuário de TI" required>
+      <label for="p">Senha</label>
+      <input id="p" type="password" autocomplete="current-password" placeholder="••••••••" required>
+      <button id="loginBtn" class="accent" style="width:100%;margin-top:20px;padding:11px" type="submit">Entrar no Painel</button>
     </form>
+    <div class="login-foot">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      Cofre AES-256-GCM · Sessões Auditadas
+    </div>
   </section>
 
   <!-- App -->
   <section id="appView" class="hidden">
     <div class="kpis">
-      <div class="kpi"><div class="lbl">Total de Estações</div><div class="num" id="kpiTotal">0</div></div>
-      <div class="kpi on"><div class="lbl">Online Agora</div><div class="num" id="kpiOnline">0</div></div>
-      <div class="kpi off"><div class="lbl">Offline</div><div class="num" id="kpiOffline">0</div></div>
-      <div class="kpi vpn"><div class="lbl">Conectadas na VPN</div><div class="num" id="kpiVpn">0</div></div>
+      <button class="kpi active" id="kpiCardAll" onclick="setFilter('all')">
+        <div class="kpi-top">
+          <span class="lbl">Total de Estações</span>
+          <span class="kpi-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </span>
+        </div>
+        <div class="num" id="kpiTotal">0</div>
+        <div class="meta" id="kpiTotalMeta">Inventário registrado</div>
+      </button>
+
+      <button class="kpi on" id="kpiCardOn" onclick="setFilter('online')">
+        <div class="kpi-top">
+          <span class="lbl">Online Agora</span>
+          <span class="kpi-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          </span>
+        </div>
+        <div class="num" id="kpiOnline">0</div>
+        <div class="meta" id="kpiOnlineMeta">0% da frota ativa</div>
+      </button>
+
+      <button class="kpi off" id="kpiCardOff" onclick="setFilter('offline')">
+        <div class="kpi-top">
+          <span class="lbl">Offline</span>
+          <span class="kpi-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+          </span>
+        </div>
+        <div class="num" id="kpiOffline">0</div>
+        <div class="meta" id="kpiOfflineMeta">Sem contato &gt; 30s</div>
+      </button>
+
+      <button class="kpi vpn" id="kpiCardVpn" onclick="setFilter('vpn')">
+        <div class="kpi-top">
+          <span class="lbl">Conectadas na VPN</span>
+          <span class="kpi-icon">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </span>
+        </div>
+        <div class="num" id="kpiVpn">0</div>
+        <div class="meta" id="kpiVpnMeta">0% das online</div>
+      </button>
     </div>
 
     <div class="nav-bar">
       <div class="tabs">
-        <button id="tabMachines" class="active" onclick="showTab('machines')">Estações</button>
-        <button id="tabRemote" class="ghost" onclick="showTab('remote')">Sessões Remotas</button>
-        <button id="tabAudit" class="ghost" onclick="showTab('audit')">Auditoria</button>
+        <button id="tabMachines" class="active" onclick="showTab('machines')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          Estações <span class="tab-count" id="tabCountMachines">0</span>
+        </button>
+        <button id="tabRemote" onclick="showTab('remote')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14L21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+          Sessões Remotas <span class="tab-count" id="tabCountRemote">-</span>
+        </button>
+        <button id="tabAudit" onclick="showTab('audit')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          Auditoria
+        </button>
       </div>
-      <span class="sub" id="lastSync">Atualização automática a cada 5s</span>
+      <div class="sync-info">
+        <span id="lastSync">Atualizando...</span>
+        <button class="ghost sm" onclick="refreshCurrentTab()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          Atualizar
+        </button>
+      </div>
     </div>
 
     <!-- Aba Estações -->
     <div id="machinesPane" class="card">
       <div class="toolbar">
-        <input id="search" placeholder="Buscar por hostname, usuário, IP, VPN ou MAC..." oninput="renderMachines()">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="search" placeholder="Buscar por estação, apelido, usuário, IP, VPN, MAC..." oninput="onSearchInput()">
+          <button id="searchClear" class="search-clear hidden" type="button" onclick="clearSearch()" title="Limpar busca">×</button>
+        </div>
+
         <div class="pills">
           <button class="pill active" id="fAll" onclick="setFilter('all')">Todas</button>
           <button class="pill" id="fOn" onclick="setFilter('online')">Online</button>
           <button class="pill" id="fOff" onclick="setFilter('offline')">Offline</button>
-          <button class="pill" id="fVpn" onclick="setFilter('vpn')">Com VPN</button>
+          <button class="pill" id="fVpn" onclick="setFilter('vpn')">VPN</button>
         </div>
-        <button class="ghost sm" style="margin-left:auto" onclick="loadMachines()">Atualizar agora</button>
+
+        <div class="sort-group">
+          <span class="sort-label">Ordenar:</span>
+          <select id="sortField" class="sort-select" onchange="setSortField(this.value)">
+            <option value="status">Status (Online/Offline)</option>
+            <option value="hostname">Estação (Hostname)</option>
+            <option value="display_name">Nome / Apelido</option>
+            <option value="logged_user">Usuário logado</option>
+            <option value="ip_local">IP Local</option>
+            <option value="vpn_ip">IP VPN</option>
+            <option value="cpu_percent">Uso de CPU</option>
+            <option value="mem_percent">Uso de RAM</option>
+            <option value="disk_percent">Uso de Disco</option>
+            <option value="last_seen">Último contato</option>
+            <option value="uptime_sec">Uptime</option>
+            <option value="os_version">Sistema / Versão</option>
+          </select>
+          <button id="sortDirBtn" class="ghost sm" onclick="toggleSortDir()" title="Alternar ordem crescente/decrescente">↓ Decresc.</button>
+          <button class="ghost sm" onclick="window.location='/api/machines/export.csv'" title="Exportar inventário em CSV">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            CSV
+          </button>
+        </div>
       </div>
-      <div style="overflow-x:auto">
+
+      <div class="results-bar">
+        <span id="resultsCount">Carregando estações...</span>
+        <button id="resetFiltersBtn" class="link-btn hidden" onclick="resetFilters()">Limpar filtros</button>
+      </div>
+
+      <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Status</th><th>Estação</th><th>Usuário / Rede</th><th>Recursos</th><th>Último contato</th><th>Ações</th>
+              <th class="sortable" data-sort="status" onclick="sortByColumn('status')">Status <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-sort="hostname" onclick="sortByColumn('hostname')">Estação / Nome <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-sort="logged_user" onclick="sortByColumn('logged_user')">Usuário <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-sort="ip_local" onclick="sortByColumn('ip_local')">Rede / IP <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-sort="cpu_percent" onclick="sortByColumn('cpu_percent')">Recursos <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-sort="last_seen" onclick="sortByColumn('last_seen')">Último contato <span class="sort-arrow">↕</span></th>
+              <th style="text-align:right">Ações</th>
             </tr>
           </thead>
           <tbody id="machinesBody"></tbody>
@@ -203,13 +1091,25 @@
     <!-- Aba Sessões Remotas -->
     <div id="remotePane" class="card hidden">
       <div class="toolbar">
-        <strong>Histórico de Acessos Remotos (com autorização do colaborador)</strong>
-        <button class="ghost sm" style="margin-left:auto" onclick="loadRemoteSessions()">Atualizar</button>
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="remoteSearch" placeholder="Filtrar por estação, operador, colaborador, motivo ou status..." oninput="renderRemoteSessions()">
+        </div>
+        <span class="sub" id="remoteCount" style="margin-left:auto"></span>
       </div>
-      <div style="overflow-x:auto">
+      <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>#</th><th>Estação</th><th>Operador TI</th><th>Colaborador</th><th>Motivo</th><th>Status</th><th>Solicitado</th><th>Respondido / Fim</th></tr>
+            <tr>
+              <th class="sortable" data-rsort="id" onclick="sortRemote('id')"># <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-rsort="hostname" onclick="sortRemote('hostname')">Estação <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-rsort="operator" onclick="sortRemote('operator')">Operador TI <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-rsort="station_user" onclick="sortRemote('station_user')">Colaborador <span class="sort-arrow">↕</span></th>
+              <th>Motivo</th>
+              <th class="sortable" data-rsort="status" onclick="sortRemote('status')">Status <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-rsort="requested_at" onclick="sortRemote('requested_at')">Solicitado <span class="sort-arrow">↕</span></th>
+              <th>Respondido / Fim</th>
+            </tr>
           </thead>
           <tbody id="remoteBody"></tbody>
         </table>
@@ -219,13 +1119,28 @@
     <!-- Aba Auditoria -->
     <div id="auditPane" class="card hidden">
       <div class="toolbar">
-        <input id="auditSearch" placeholder="Filtrar auditoria por ator, ação ou máquina..." oninput="renderAudit()">
-        <button class="ghost sm" onclick="loadAudit()">Atualizar</button>
-        <button class="accent sm" style="margin-left:auto" onclick="window.location='/api/audit/export.csv'">Exportar CSV</button>
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="auditSearch" placeholder="Filtrar auditoria por ator, ação, estação, IP ou detalhes..." oninput="renderAudit()">
+        </div>
+        <span class="sub" id="auditCount" style="margin-left:auto"></span>
+        <button class="accent sm" onclick="window.location='/api/audit/export.csv'">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Exportar CSV
+        </button>
       </div>
-      <div style="overflow-x:auto">
+      <div class="table-wrap">
         <table>
-          <thead><tr><th>Data / Hora</th><th>Ator</th><th>Ação</th><th>Estação</th><th>IP</th><th>Detalhes</th></tr></thead>
+          <thead>
+            <tr>
+              <th class="sortable" data-asort="created_at" onclick="sortAudit('created_at')">Data / Hora <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-asort="actor" onclick="sortAudit('actor')">Ator <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-asort="action" onclick="sortAudit('action')">Ação <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-asort="target_hostname" onclick="sortAudit('target_hostname')">Estação <span class="sort-arrow">↕</span></th>
+              <th class="sortable" data-asort="ip" onclick="sortAudit('ip')">IP <span class="sort-arrow">↕</span></th>
+              <th>Detalhes</th>
+            </tr>
+          </thead>
           <tbody id="auditBody"></tbody>
         </table>
       </div>
@@ -238,66 +1153,157 @@
 </div>
 
 <script>
+const ICONS = {
+  monitor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>',
+  terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>',
+  history: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+};
+
 let machines = [];
+let remoteSessions = [];
 let auditRows = [];
+let currentTab = 'machines';
 let statusFilter = 'all';
+let pollingEnabled = true;
 let pollTimer = null;
 let remoteWatchTimer = null;
+let shellWatchTimer = null;
+let openMenuMachineId = null;
 
-function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function fmtDate(iso) { if (!iso) return '-'; try { return new Date(iso).toLocaleString('pt-BR'); } catch { return iso; } }
+// Preferências de ordenação salvas localmente
+let sortState = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('viaunix_sort') || '{}');
+    if (saved.field && (saved.dir === 'asc' || saved.dir === 'desc')) return saved;
+  } catch {}
+  return { field: 'status', dir: 'desc' };
+})();
+let remoteSort = { field: 'id', dir: 'desc' };
+let auditSort = { field: 'created_at', dir: 'desc' };
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function getMachine(id) {
+  return machines.find(m => m.id === id) || null;
+}
+
+function fmtDate(iso) {
+  if (!iso) return '-';
+  try { return new Date(iso).toLocaleString('pt-BR'); } catch { return iso; }
+}
+
+function fmtRelative(iso) {
+  if (!iso) return 'nunca';
+  const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diff < 10) return 'agora mesmo';
+  if (diff < 60) return `há ${diff}s`;
+  if (diff < 3600) return `há ${Math.floor(diff / 60)}m`;
+  if (diff < 86400) return `há ${Math.floor(diff / 3600)}h`;
+  return `há ${Math.floor(diff / 86400)}d`;
+}
+
 function fmtUptime(sec) {
   if (!sec && sec !== 0) return '-';
   const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
   return (d ? d + 'd ' : '') + h + 'h ' + m + 'm';
 }
 
-function toast(msg, type='ok') {
+function ipToNum(ip) {
+  if (!ip) return null;
+  const parts = String(ip).trim().split('.');
+  if (parts.length !== 4) return null;
+  let n = 0;
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null;
+    const v = Number(p);
+    if (v < 0 || v > 255) return null;
+    n = n * 256 + v;
+  }
+  return n;
+}
+
+function natCmp(a, b) {
+  return String(a || '').localeCompare(String(b || ''), 'pt-BR', { numeric: true, sensitivity: 'base' });
+}
+
+function toast(msg, type = 'ok') {
   const el = document.createElement('div');
   el.className = 'toast ' + type;
   el.textContent = msg;
   document.getElementById('toastStack').appendChild(el);
-  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 300); }, 4200);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity .28s';
+    setTimeout(() => el.remove(), 300);
+  }, 4200);
 }
 
-function copyText(txt, label='Valor') {
-  navigator.clipboard.writeText(txt).then(() => toast(label + ' copiado para a área de transferência.', 'ok'))
+function copyText(txt, label = 'Valor') {
+  if (!txt) return;
+  navigator.clipboard.writeText(txt)
+    .then(() => toast(label + ' copiado para a área de transferência.', 'ok'))
     .catch(() => toast('Não foi possível copiar automaticamente.', 'warn'));
 }
 
-async function api(url, opts={}) {
-  const res = await fetch(url, { credentials: 'same-origin', headers: {'Content-Type':'application/json'}, ...opts });
-  if (res.status === 401 && !url.includes('/auth/login')) { showLogin(); throw new Error('Sessão expirada'); }
+async function api(url, opts = {}) {
+  const res = await fetch(url, { credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, ...opts });
+  if (res.status === 401 && !url.includes('/auth/login')) {
+    showLogin();
+    throw new Error('Sessão expirada');
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || ('Erro HTTP ' + res.status));
   return data;
 }
 
 function openModal(html) {
+  closeActionMenu();
   document.getElementById('modalContent').innerHTML = html;
   document.getElementById('modalBg').classList.remove('hidden');
 }
+
 function closeModal() {
   clearInterval(remoteWatchTimer);
   remoteWatchTimer = null;
+  clearInterval(shellWatchTimer);
+  shellWatchTimer = null;
+  revealedSecrets = null;
   document.getElementById('modalBg').classList.add('hidden');
 }
 
 function confirmModal(title, message, confirmLabel, danger, onConfirm) {
   openModal(`
-    <h3>${esc(title)}</h3>
-    <p style="color:var(--muted);font-size:14px;line-height:1.5">${esc(message)}</p>
+    <div class="modal-head">
+      <h3>${esc(title)}</h3>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+    <p style="color:var(--text-soft);font-size:14px;line-height:1.55;margin:0">${esc(message)}</p>
     <div class="modal-footer">
       <button class="ghost" onclick="closeModal()">Cancelar</button>
-      <button id="confirmOkBtn" class="${danger ? 'danger':'accent'}">${esc(confirmLabel)}</button>
+      <button id="confirmOkBtn" class="${danger ? 'danger' : 'accent'}">${esc(confirmLabel)}</button>
     </div>
   `);
-  document.getElementById('confirmOkBtn').onclick = async () => { closeModal(); await onConfirm(); };
+  document.getElementById('confirmOkBtn').onclick = async () => {
+    closeModal();
+    await onConfirm();
+  };
 }
 
 function showLogin() {
   clearInterval(pollTimer);
   closeModal();
+  closeActionMenu();
   document.getElementById('loginView').classList.remove('hidden');
   document.getElementById('appView').classList.add('hidden');
   document.getElementById('userBar').classList.add('hidden');
@@ -307,10 +1313,29 @@ function showApp(user) {
   document.getElementById('loginView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
   document.getElementById('userBar').classList.remove('hidden');
-  document.getElementById('userName').textContent = 'Operador: ' + user;
+  document.getElementById('userName').textContent = user;
+  document.getElementById('userAvatar').textContent = (user || 'A')[0].toUpperCase();
+  syncSortControls();
   loadMachines();
+  restartPolling();
+}
+
+function restartPolling() {
   clearInterval(pollTimer);
-  pollTimer = setInterval(loadMachines, 5000);
+  if (pollingEnabled) {
+    pollTimer = setInterval(() => {
+      if (currentTab === 'machines') loadMachines(true);
+    }, 5000);
+  }
+}
+
+function togglePolling() {
+  pollingEnabled = !pollingEnabled;
+  const pill = document.getElementById('liveToggle');
+  pill.classList.toggle('paused', !pollingEnabled);
+  document.getElementById('liveLabel').textContent = pollingEnabled ? 'Ao vivo · 5s' : 'Pausado';
+  restartPolling();
+  if (pollingEnabled) loadMachines();
 }
 
 async function doLogin(e) {
@@ -333,116 +1358,618 @@ async function doLogin(e) {
 }
 
 async function doLogout() {
-  await api('/api/auth/logout', { method: 'POST' }).catch(()=>{});
+  await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
   toast('Sessão encerrada.', 'warn');
   showLogin();
 }
 
 function showTab(t) {
-  ['machines','remote','audit'].forEach(k => {
+  currentTab = t;
+  closeActionMenu();
+  ['machines', 'remote', 'audit'].forEach(k => {
     document.getElementById(k + 'Pane').classList.toggle('hidden', k !== t);
     const btn = document.getElementById('tab' + k[0].toUpperCase() + k.slice(1));
-    btn.className = (k === t) ? 'active' : 'ghost';
+    btn.classList.toggle('active', k === t);
   });
+  if (t === 'machines') loadMachines();
   if (t === 'remote') loadRemoteSessions();
   if (t === 'audit') loadAudit();
 }
 
+function refreshCurrentTab() {
+  if (currentTab === 'machines') loadMachines();
+  else if (currentTab === 'remote') loadRemoteSessions();
+  else loadAudit();
+}
+
 function setFilter(f) {
   statusFilter = f;
+  if (currentTab !== 'machines') showTab('machines');
   document.getElementById('fAll').classList.toggle('active', f === 'all');
   document.getElementById('fOn').classList.toggle('active', f === 'online');
   document.getElementById('fOff').classList.toggle('active', f === 'offline');
   document.getElementById('fVpn').classList.toggle('active', f === 'vpn');
+  document.getElementById('kpiCardAll').classList.toggle('active', f === 'all');
+  document.getElementById('kpiCardOn').classList.toggle('active', f === 'online');
+  document.getElementById('kpiCardOff').classList.toggle('active', f === 'offline');
+  document.getElementById('kpiCardVpn').classList.toggle('active', f === 'vpn');
   renderMachines();
 }
 
-async function loadMachines() {
+function onSearchInput() {
+  const val = document.getElementById('search').value;
+  document.getElementById('searchClear').classList.toggle('hidden', !val);
+  renderMachines();
+}
+
+function clearSearch() {
+  document.getElementById('search').value = '';
+  document.getElementById('searchClear').classList.add('hidden');
+  renderMachines();
+}
+
+function resetFilters() {
+  clearSearch();
+  setFilter('all');
+}
+
+/* --- Ordenação das Estações --- */
+const DEFAULT_DIR = {
+  status: 'desc',
+  hostname: 'asc',
+  display_name: 'asc',
+  logged_user: 'asc',
+  ip_local: 'asc',
+  vpn_ip: 'asc',
+  cpu_percent: 'desc',
+  mem_percent: 'desc',
+  disk_percent: 'desc',
+  last_seen: 'desc',
+  uptime_sec: 'desc',
+  os_version: 'asc',
+};
+
+function saveSort() {
+  try { localStorage.setItem('viaunix_sort', JSON.stringify(sortState)); } catch {}
+}
+
+function syncSortControls() {
+  const sel = document.getElementById('sortField');
+  if (sel) sel.value = sortState.field;
+  const dirBtn = document.getElementById('sortDirBtn');
+  if (dirBtn) dirBtn.textContent = sortState.dir === 'asc' ? '↑ Cresc.' : '↓ Decresc.';
+
+  document.querySelectorAll('th[data-sort]').forEach(th => {
+    const f = th.dataset.sort;
+    const isActive = f === sortState.field
+      || (f === 'hostname' && sortState.field === 'display_name')
+      || (f === 'ip_local' && sortState.field === 'vpn_ip')
+      || (f === 'cpu_percent' && (sortState.field === 'mem_percent' || sortState.field === 'disk_percent'));
+    th.classList.toggle('sorted', isActive);
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.textContent = isActive ? (sortState.dir === 'asc' ? '↑' : '↓') : '↕';
+  });
+}
+
+function setSortField(field) {
+  sortState.field = field;
+  sortState.dir = DEFAULT_DIR[field] || 'asc';
+  saveSort();
+  syncSortControls();
+  renderMachines();
+}
+
+function toggleSortDir() {
+  sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
+  saveSort();
+  syncSortControls();
+  renderMachines();
+}
+
+function sortByColumn(field) {
+  if (sortState.field === field) {
+    sortState.dir = sortState.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    sortState.field = field;
+    sortState.dir = DEFAULT_DIR[field] || 'asc';
+  }
+  saveSort();
+  syncSortControls();
+  renderMachines();
+}
+
+function compareMachines(a, b) {
+  const dir = sortState.dir === 'asc' ? 1 : -1;
+  const f = sortState.field;
+  let cmp = 0;
+
+  if (f === 'status') {
+    cmp = (a.online ? 1 : 0) - (b.online ? 1 : 0);
+    if (cmp === 0) cmp = natCmp(a.display_name || a.hostname, b.display_name || b.hostname) * dir;
+  } else if (f === 'hostname') {
+    cmp = natCmp(a.hostname, b.hostname);
+  } else if (f === 'display_name') {
+    cmp = natCmp(a.display_name || a.hostname, b.display_name || b.hostname);
+  } else if (f === 'logged_user') {
+    const ua = (a.logged_user || '').trim(), ub = (b.logged_user || '').trim();
+    if (!ua && !ub) cmp = 0;
+    else if (!ua) return 1;
+    else if (!ub) return -1;
+    else cmp = natCmp(ua, ub);
+  } else if (f === 'ip_local' || f === 'vpn_ip') {
+    const sa = f === 'ip_local' ? (a.ip_local || a.ip_origem || '') : (a.vpn_ip || '');
+    const sb = f === 'ip_local' ? (b.ip_local || b.ip_origem || '') : (b.vpn_ip || '');
+    if (!sa && !sb) cmp = 0;
+    else if (!sa) return 1;
+    else if (!sb) return -1;
+    else {
+      const na = ipToNum(sa), nb = ipToNum(sb);
+      cmp = (na !== null && nb !== null) ? (na - nb) : natCmp(sa, sb);
+    }
+  } else if (f === 'cpu_percent' || f === 'mem_percent' || f === 'disk_percent' || f === 'uptime_sec') {
+    const va = a[f], vb = b[f];
+    if (va == null && vb == null) cmp = 0;
+    else if (va == null) return 1;
+    else if (vb == null) return -1;
+    else cmp = Number(va) - Number(vb);
+  } else if (f === 'last_seen') {
+    const ta = a.last_seen ? new Date(a.last_seen).getTime() : null;
+    const tb = b.last_seen ? new Date(b.last_seen).getTime() : null;
+    if (ta === null && tb === null) cmp = 0;
+    else if (ta === null) return 1;
+    else if (tb === null) return -1;
+    else cmp = ta - tb;
+  } else if (f === 'os_version') {
+    cmp = natCmp(a.os_version || '', b.os_version || '');
+  }
+
+  if (cmp === 0) return natCmp(a.hostname, b.hostname);
+  return cmp * dir;
+}
+
+async function loadMachines(silent = false) {
   try {
     const d = await api('/api/machines');
     machines = d.machines || [];
+    const total = machines.length;
     const on = machines.filter(m => m.online).length;
+    const off = total - on;
     const vpn = machines.filter(m => m.online && m.vpn_ip).length;
-    document.getElementById('kpiTotal').textContent = machines.length;
+
+    document.getElementById('kpiTotal').textContent = total;
     document.getElementById('kpiOnline').textContent = on;
-    document.getElementById('kpiOffline').textContent = machines.length - on;
+    document.getElementById('kpiOffline').textContent = off;
     document.getElementById('kpiVpn').textContent = vpn;
+    document.getElementById('tabCountMachines').textContent = total;
+
+    const pctOn = total ? Math.round((on / total) * 100) : 0;
+    const pctVpn = on ? Math.round((vpn / on) * 100) : 0;
+    document.getElementById('kpiOnlineMeta').textContent = `${pctOn}% da frota ativa`;
+    document.getElementById('kpiVpnMeta').textContent = `${pctVpn}% das online`;
     document.getElementById('lastSync').textContent = 'Sincronizado às ' + new Date().toLocaleTimeString('pt-BR');
+
     renderMachines();
-  } catch {}
+  } catch (err) {
+    if (!silent) toast(err.message, 'err');
+  }
 }
 
 function barHtml(lbl, val) {
   const pct = (val === null || val === undefined) ? 0 : Math.min(100, Math.round(val));
   const cls = pct >= 85 ? 'high' : (pct >= 65 ? 'med' : '');
   const txt = (val === null || val === undefined) ? '-' : pct + '%';
-  return `<div class="bar-row"><span style="width:32px">${lbl}</span><div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div><span style="width:30px;text-align:right">${txt}</span></div>`;
+  return `<div class="bar-row"><span style="width:28px">${lbl}</span><div class="bar-track"><div class="bar-fill ${cls}" style="width:${pct}%"></div></div><span style="width:32px;text-align:right">${txt}</span></div>`;
 }
 
 function renderMachines() {
-  const q = (document.getElementById('search').value || '').toLowerCase();
-  const rows = machines.filter(m => {
+  const q = (document.getElementById('search').value || '').trim().toLowerCase();
+  const filtered = machines.filter(m => {
     if (statusFilter === 'online' && !m.online) return false;
     if (statusFilter === 'offline' && m.online) return false;
     if (statusFilter === 'vpn' && !(m.online && m.vpn_ip)) return false;
-    return [m.hostname, m.usuario, m.logged_user, m.ip_local, m.ip_origem, m.vpn_ip, m.mac, m.rustdesk_id].join(' ').toLowerCase().includes(q);
+    if (!q) return true;
+    return [
+      m.hostname, m.display_name, m.notes, m.usuario, m.logged_user,
+      m.ip_local, m.ip_origem, m.vpn_ip, m.mac, m.serial, m.os_version, m.rustdesk_id
+    ].join(' ').toLowerCase().includes(q);
   });
 
-  document.getElementById('machinesBody').innerHTML = rows.map(m => `
-    <tr>
-      <td>
-        <span class="badge ${m.online ? 'on':'off'}"><span class="pulse"></span>${m.online ? 'ONLINE':'OFFLINE'}</span>
-        ${m.vpn_ip ? `<div style="margin-top:4px"><span class="badge vpn">VPN ${esc(m.vpn_ip)}</span></div>` : ''}
-      </td>
-      <td>
-        <strong>${esc(m.hostname)}</strong>
-        <div class="sub">${esc(m.os_version || 'ViaUnix')}</div>
-        <div class="sub">MAC: ${esc(m.mac || '-')} · Uptime: ${fmtUptime(m.uptime_sec)}</div>
-      </td>
-      <td>
-        <div><strong>${esc(m.logged_user || '(tela de login)')}</strong></div>
-        <div class="sub">IP: ${esc(m.ip_local || m.ip_origem || '-')}</div>
-      </td>
-      <td>
-        <div class="bars">
-          ${barHtml('CPU', m.cpu_percent)}
-          ${barHtml('RAM', m.mem_percent)}
-          ${barHtml('DSK', m.disk_percent)}
-        </div>
-      </td>
-      <td class="sub">${fmtDate(m.last_seen)}</td>
-      <td>
-        <div class="actions">
-          <button class="sm ok" ${m.online ? '' : 'disabled'} onclick="openRemoteModal(${m.id},'${esc(m.hostname)}')">Acesso Remoto</button>
-          <button class="sm accent" onclick="reveal(${m.id})">Cofre</button>
-          <button class="sm" ${m.online ? '' : 'disabled'} onclick="askCmd(${m.id},'apt_upgrade','${esc(m.hostname)}')">Atualizar</button>
-          <button class="sm ghost" ${m.online ? '' : 'disabled'} onclick="askCmd(${m.id},'lock_screen','${esc(m.hostname)}')">Bloquear</button>
-          <button class="sm danger" ${m.online ? '' : 'disabled'} onclick="askCmd(${m.id},'reboot','${esc(m.hostname)}')">Reiniciar</button>
-          <button class="sm ghost" onclick="openHistory(${m.id},'${esc(m.hostname)}')">Histórico</button>
-        </div>
-      </td>
-    </tr>
-  `).join('') || '<tr><td colspan="6" class="sub" style="padding:24px;text-align:center">Nenhuma estação encontrada com esse filtro.</td></tr>';
+  filtered.sort(compareMachines);
+
+  const hasFilter = Boolean(q || statusFilter !== 'all');
+  document.getElementById('resultsCount').textContent =
+    `Exibindo ${filtered.length} de ${machines.length} ${machines.length === 1 ? 'estação' : 'estações'}`;
+  document.getElementById('resetFiltersBtn').classList.toggle('hidden', !hasFilter);
+
+  const tbody = document.getElementById('machinesBody');
+  if (!filtered.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state"><strong>Nenhuma estação encontrada</strong>Ajuste a busca ou o filtro de status para ver outras máquinas.</div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(m => {
+    const ipMain = m.ip_local || m.ip_origem || '';
+    const hasAlias = Boolean((m.display_name || '').trim());
+    const userLabel = m.logged_user || '';
+    const userInitial = userLabel ? userLabel[0].toUpperCase() : '?';
+
+    return `
+      <tr>
+        <td>
+          <span class="badge ${m.online ? 'on' : 'off'}"><span class="pulse"></span>${m.online ? 'ONLINE' : 'OFFLINE'}</span>
+          ${m.vpn_ip ? `<div style="margin-top:5px"><span class="badge vpn" style="cursor:pointer" onclick="copyText('${esc(m.vpn_ip)}','IP VPN')" title="Clique para copiar IP VPN">VPN</span></div>` : ''}
+        </td>
+        <td>
+          <div class="station-title" onclick="openDetailsModal(${m.id})" title="Ver detalhes e editar apelido">
+            <span>${esc(hasAlias ? m.display_name : m.hostname)}</span>
+            ${hasAlias ? `<span class="host-chip mono">${esc(m.hostname)}</span>` : ''}
+          </div>
+          <div class="sub" style="margin-top:2px">${esc(m.os_version || 'ViaUnix')} · Uptime: <span class="num-tab">${fmtUptime(m.uptime_sec)}</span></div>
+          ${m.notes ? `<div class="note-snippet" title="${esc(m.notes)}">📝 ${esc(m.notes)}</div>` : ''}
+        </td>
+        <td>
+          <div class="user-cell">
+            <span class="mini-avatar ${userLabel ? '' : 'empty'}">${esc(userInitial)}</span>
+            <div>
+              <div style="font-weight:600;color:${userLabel ? 'var(--text)' : 'var(--muted)'};font-style:${userLabel ? 'normal' : 'italic'}">${esc(userLabel || 'Tela de login')}</div>
+              <div class="sub mono">${esc(m.usuario || '-')}</div>
+            </div>
+          </div>
+        </td>
+        <td>
+          ${ipMain
+            ? `<div class="copy-chip mono" onclick="copyText('${esc(ipMain)}','IP')" title="Clique para copiar">${esc(ipMain)} ${ICONS.copy}</div>`
+            : `<div class="sub">-</div>`
+          }
+          ${m.vpn_ip ? `<div class="sub mono" style="color:var(--accent);margin-top:2px">VPN: ${esc(m.vpn_ip)}</div>` : ''}
+          ${m.mac ? `<div class="sub mono" style="margin-top:2px;font-size:11px">${esc(m.mac)}</div>` : ''}
+        </td>
+        <td>
+          <div class="bars">
+            ${barHtml('CPU', m.cpu_percent)}
+            ${barHtml('RAM', m.mem_percent)}
+            ${barHtml('DSK', m.disk_percent)}
+          </div>
+        </td>
+        <td>
+          <div class="num-tab" style="font-weight:600;font-size:12.5px">${fmtRelative(m.last_seen)}</div>
+          <div class="sub num-tab" style="margin-top:2px">${fmtDate(m.last_seen)}</div>
+        </td>
+        <td>
+          <div class="actions">
+            <button class="sm ok" ${m.online ? '' : 'disabled'} onclick="openRemoteModal(${m.id})" title="Solicitar acesso remoto auditado">
+              ${ICONS.monitor} Remoto
+            </button>
+            <button class="sm accent" onclick="reveal(${m.id})" title="Abrir cofre de senhas">
+              ${ICONS.key} Cofre
+            </button>
+            <button class="sm ghost icon-btn" onclick="openActionMenu(event, ${m.id})" title="Mais ações (Detalhes, Shell, Reiniciar, Excluir...)">
+              ${ICONS.dots}
+            </button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
 }
 
-/* --- Fluxo de Acesso Remoto (estilo RustDesk com autorização do usuário) --- */
-function openRemoteModal(id, hostname) {
+/* --- Menu flutuante de ações por estação --- */
+function closeActionMenu() {
+  openMenuMachineId = null;
+  document.getElementById('actionMenu').classList.add('hidden');
+}
+
+function openActionMenu(event, id) {
+  event.stopPropagation();
+  const menu = document.getElementById('actionMenu');
+  if (openMenuMachineId === id && !menu.classList.contains('hidden')) {
+    closeActionMenu();
+    return;
+  }
+  const m = getMachine(id);
+  if (!m) return;
+  openMenuMachineId = id;
+
+  const dis = m.online ? '' : 'disabled';
+  menu.innerHTML = `
+    <div class="dropdown-head">
+      <strong>${esc(m.display_name || m.hostname)}</strong>
+      <span class="mono">${esc(m.hostname)} · ${m.online ? 'Online' : 'Offline'}</span>
+    </div>
+    <button class="dropdown-item" onclick="closeActionMenu();openDetailsModal(${id})">${ICONS.edit} Detalhes &amp; Apelido</button>
+    <button class="dropdown-item" ${dis} onclick="closeActionMenu();openShellModal(${id})">${ICONS.terminal} Console Shell Remoto</button>
+    <button class="dropdown-item" onclick="closeActionMenu();openHistory(${id})">${ICONS.history} Histórico de Comandos</button>
+    <div class="dropdown-div"></div>
+    <button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'apt_upgrade')">${ICONS.download} Atualizar Pacotes (apt)</button>
+    <button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'lock_screen')">${ICONS.lock} Bloquear Tela</button>
+    <button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'reboot')">${ICONS.refresh} Reiniciar Estação</button>
+    <button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'shutdown')">${ICONS.power} Desligar Estação</button>
+    <div class="dropdown-div"></div>
+    <button class="dropdown-item danger-item" onclick="closeActionMenu();openDeleteModal(${id})">${ICONS.trash} Excluir Estação</button>
+  `;
+
+  menu.classList.remove('hidden');
+  const rect = event.currentTarget.getBoundingClientRect();
+  const mw = menu.offsetWidth || 228;
+  const mh = menu.offsetHeight || 320;
+  let left = rect.right - mw;
+  if (left < 12) left = 12;
+  if (left + mw > window.innerWidth - 12) left = window.innerWidth - mw - 12;
+  let top = rect.bottom + 6;
+  if (top + mh > window.innerHeight - 12) {
+    top = Math.max(12, rect.top - mh - 6);
+  }
+  menu.style.left = left + 'px';
+  menu.style.top = top + 'px';
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#actionMenu')) closeActionMenu();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeActionMenu();
+    closeModal();
+  }
+});
+window.addEventListener('scroll', closeActionMenu, true);
+
+/* --- Modal Detalhes & Editar Apelido / Notas --- */
+function openDetailsModal(id) {
+  const m = getMachine(id);
+  if (!m) return;
   openModal(`
-    <h3>Solicitar Acesso Remoto — ${esc(hostname)}</h3>
-    <p class="sub" style="font-size:13px;line-height:1.5">
-      Uma janela será exibida na tela do colaborador mostrando seu nome e o motivo abaixo.
-      O acesso só é liberado se ele clicar em <strong>Autorizar</strong> (com senha temporária única e log completo de auditoria).
-    </p>
-    <label>Motivo do atendimento / número do chamado</label>
-    <input id="remoteReason" placeholder="Ex: Chamado #4821 — Configurar impressora / VPN" autofocus>
-    <div class="modal-footer">
-      <button class="ghost" onclick="closeModal()">Cancelar</button>
-      <button class="ok" id="btnSendRemote" onclick="submitRemoteRequest(${id},'${esc(hostname)}')">Enviar solicitação</button>
+    <div class="modal-head">
+      <div>
+        <h3>
+          <span>${esc(m.display_name || m.hostname)}</span>
+          <span class="badge ${m.online ? 'on' : 'off'}" style="font-size:10.5px"><span class="pulse"></span>${m.online ? 'ONLINE' : 'OFFLINE'}</span>
+        </h3>
+        <div class="sub mono" style="margin-top:4px">${esc(m.hostname)} · ${esc(m.os_version || 'ViaUnix')}</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <form onsubmit="saveMachineMeta(event, ${m.id})">
+      <label for="editDisplayName">Nome / Apelido (setor, mesa ou responsável)</label>
+      <input id="editDisplayName" maxlength="80" value="${esc(m.display_name || '')}" placeholder="Ex: Financeiro — PC 02 (Maria)">
+      <label for="editNotes">Observações</label>
+      <textarea id="editNotes" maxlength="500" placeholder="Patrimônio, andar, observações técnicas...">${esc(m.notes || '')}</textarea>
+      <div style="display:flex;justify-content:flex-end;margin-top:10px">
+        <button id="saveMetaBtn" class="accent sm" type="submit">Salvar identificação</button>
+      </div>
+    </form>
+
+    <div class="info-grid">
+      <div class="info-item"><div class="k">Usuário logado</div><div class="v">${esc(m.logged_user || '(tela de login)')}</div></div>
+      <div class="info-item"><div class="k">Admin local (sudo)</div><div class="v mono">${esc(m.usuario || '-')}</div></div>
+      <div class="info-item"><div class="k">IP Local</div><div class="v mono">${m.ip_local ? `<span class="copy-chip" onclick="copyText('${esc(m.ip_local)}','IP Local')">${esc(m.ip_local)} ${ICONS.copy}</span>` : '-'}</div></div>
+      <div class="info-item"><div class="k">IP VPN</div><div class="v mono">${m.vpn_ip ? `<span class="copy-chip" style="color:var(--accent)" onclick="copyText('${esc(m.vpn_ip)}','IP VPN')">${esc(m.vpn_ip)} ${ICONS.copy}</span>` : '-'}</div></div>
+      <div class="info-item"><div class="k">Endereço MAC</div><div class="v mono">${m.mac ? `<span class="copy-chip" onclick="copyText('${esc(m.mac)}','MAC')">${esc(m.mac)} ${ICONS.copy}</span>` : '-'}</div></div>
+      <div class="info-item"><div class="k">Número de Série</div><div class="v mono">${esc(m.serial || '-')}</div></div>
+      <div class="info-item"><div class="k">Uptime</div><div class="v num-tab">${fmtUptime(m.uptime_sec)}</div></div>
+      <div class="info-item"><div class="k">Último contato</div><div class="v num-tab">${fmtDate(m.last_seen)} (${fmtRelative(m.last_seen)})</div></div>
+      <div class="info-item"><div class="k">IP de Origem</div><div class="v mono">${esc(m.ip_origem || '-')}</div></div>
+      <div class="info-item"><div class="k">Provisionada em</div><div class="v num-tab">${esc(m.instalado_em || fmtDate(m.created_at))}</div></div>
+    </div>
+
+    <div class="modal-footer" style="justify-content:space-between">
+      <button class="danger-soft sm" onclick="openDeleteModal(${m.id})">${ICONS.trash} Excluir estação</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="ghost sm" ${m.online ? '' : 'disabled'} onclick="openShellModal(${m.id})">${ICONS.terminal} Shell</button>
+        <button class="ghost sm" onclick="reveal(${m.id})">${ICONS.key} Cofre</button>
+        <button class="ghost sm" onclick="closeModal()">Fechar</button>
+      </div>
     </div>
   `);
 }
 
-async function submitRemoteRequest(id, hostname) {
+async function saveMachineMeta(e, id) {
+  e.preventDefault();
+  const btn = document.getElementById('saveMetaBtn');
+  btn.disabled = true;
+  try {
+    const display_name = document.getElementById('editDisplayName').value;
+    const notes = document.getElementById('editNotes').value;
+    await api(`/api/machines/${id}`, { method: 'PATCH', body: JSON.stringify({ display_name, notes }) });
+    toast('Identificação da estação atualizada.', 'ok');
+    await loadMachines(true);
+    closeModal();
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+/* --- Excluir Estação --- */
+function openDeleteModal(id) {
+  const m = getMachine(id);
+  if (!m) return;
+  const requireTyping = Boolean(m.online);
+
+  openModal(`
+    <div class="modal-head">
+      <h3 style="color:#f87171">${ICONS.trash} Excluir Estação</h3>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <div class="info-grid" style="margin-top:4px">
+      <div class="info-item"><div class="k">Estação</div><div class="v mono"><strong>${esc(m.hostname)}</strong>${m.display_name ? ' · ' + esc(m.display_name) : ''}</div></div>
+      <div class="info-item"><div class="k">Status / IP</div><div class="v">${m.online ? '<span class="badge on">ONLINE</span>' : '<span class="badge off">OFFLINE</span>'} <span class="mono" style="margin-left:6px">${esc(m.ip_local || m.ip_origem || '-')}</span></div></div>
+    </div>
+
+    ${requireTyping ? `
+      <div class="callout warn">
+        <strong>Atenção: esta estação está ONLINE agora!</strong><br>
+        Ao excluí-la, qualquer sessão remota ativa será encerrada e o agente perderá o vínculo com o Manager até ser reprovisionado.
+      </div>
+    ` : ''}
+
+    <div class="callout danger">
+      Esta ação remove permanentemente do Manager o registro da estação, o <strong>cofre de senhas</strong> (<span class="mono">${esc(m.usuario)}</span> / <span class="mono">root</span>), o histórico de comandos e as sessões remotas vinculadas.<br>
+      Os registros na aba <strong>Auditoria</strong> serão preservados.
+    </div>
+
+    ${requireTyping ? `
+      <label for="deleteConfirmInput">Digite <span class="mono" style="color:var(--text)">${esc(m.hostname)}</span> para confirmar</label>
+      <input id="deleteConfirmInput" placeholder="${esc(m.hostname)}" oninput="checkDeleteInput(${m.id})" autocomplete="off">
+    ` : ''}
+
+    <div class="modal-footer">
+      <button class="ghost" onclick="closeModal()">Cancelar</button>
+      <button id="confirmDeleteBtn" class="danger" ${requireTyping ? 'disabled' : ''} onclick="confirmDeleteMachine(${m.id})">
+        ${ICONS.trash} Excluir permanentemente
+      </button>
+    </div>
+  `);
+}
+
+function checkDeleteInput(id) {
+  const m = getMachine(id);
+  const input = document.getElementById('deleteConfirmInput');
+  const btn = document.getElementById('confirmDeleteBtn');
+  if (m && input && btn) btn.disabled = input.value.trim() !== m.hostname;
+}
+
+async function confirmDeleteMachine(id) {
+  const m = getMachine(id);
+  const btn = document.getElementById('confirmDeleteBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api(`/api/machines/${id}`, { method: 'DELETE' });
+    machines = machines.filter(x => x.id !== id);
+    closeModal();
+    toast(`Estação "${res.deleted || (m ? m.hostname : id)}" excluída do Manager.`, 'warn');
+    await loadMachines(true);
+  } catch (err) {
+    toast(err.message, 'err');
+    if (btn) btn.disabled = false;
+  }
+}
+
+/* --- Console Shell Remoto --- */
+function openShellModal(id) {
+  const m = getMachine(id);
+  if (!m) return;
+  openModal(`
+    <div class="modal-head">
+      <div>
+        <h3>${ICONS.terminal} Console Shell — ${esc(m.display_name || m.hostname)}</h3>
+        <div class="sub mono" style="margin-top:3px">${esc(m.hostname)} · executa como root (timeout 120s, auditado)</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <div class="quick-cmds">
+      <button type="button" class="quick-cmd" onclick="fillShell('uptime && who')">uptime &amp;&amp; who</button>
+      <button type="button" class="quick-cmd" onclick="fillShell('df -h /')">df -h /</button>
+      <button type="button" class="quick-cmd" onclick="fillShell('free -h')">free -h</button>
+      <button type="button" class="quick-cmd" onclick="fillShell('ip -br a')">ip -br a</button>
+      <button type="button" class="quick-cmd" onclick="fillShell('nvidia-smi')">nvidia-smi</button>
+      <button type="button" class="quick-cmd" onclick="fillShell('systemctl --failed --no-pager')">systemctl --failed</button>
+    </div>
+
+    <form onsubmit="runShellCommand(event, ${m.id})">
+      <label for="shellCmdInput">Comando shell</label>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+        <input id="shellCmdInput" class="mono" style="margin-top:0" placeholder="Ex: cat /etc/os-release" required autofocus>
+        <button id="shellRunBtn" class="accent" type="submit">Executar</button>
+      </div>
+    </form>
+
+    <div id="shellResultWrap" class="hidden" style="margin-top:16px">
+      <div style="display:flex;align-items:center;gap:8px;font-size:12.5px" id="shellStatusLine"></div>
+      <pre id="shellOutput"></pre>
+    </div>
+
+    <div class="modal-footer" style="justify-content:space-between">
+      <button class="ghost sm" onclick="openHistory(${m.id})">${ICONS.history} Ver histórico completo</button>
+      <button class="ghost sm" onclick="closeModal()">Fechar</button>
+    </div>
+  `);
+}
+
+function fillShell(cmd) {
+  const el = document.getElementById('shellCmdInput');
+  if (el) { el.value = cmd; el.focus(); }
+}
+
+async function runShellCommand(e, id) {
+  e.preventDefault();
+  const cmdInput = document.getElementById('shellCmdInput');
+  const payload = (cmdInput.value || '').trim();
+  if (!payload) return;
+  const btn = document.getElementById('shellRunBtn');
+  btn.disabled = true;
+
+  const wrap = document.getElementById('shellResultWrap');
+  const statusLine = document.getElementById('shellStatusLine');
+  const outputEl = document.getElementById('shellOutput');
+  wrap.classList.remove('hidden');
+  statusLine.innerHTML = '<span class="spinner"></span> <span>Enviando comando para a estação...</span>';
+  outputEl.textContent = '';
+
+  try {
+    const res = await api(`/api/machines/${id}/command`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'shell', payload })
+    });
+    const cmdId = res.command_id;
+    statusLine.innerHTML = `<span class="spinner"></span> <span>Comando #${cmdId} na fila (aguardando execução do agente)...</span>`;
+
+    clearInterval(shellWatchTimer);
+    shellWatchTimer = setInterval(async () => {
+      try {
+        const hist = await api(`/api/machines/${id}/commands`);
+        const item = (hist.commands || []).find(c => c.id === cmdId);
+        if (!item) return;
+        if (item.status === 'running') {
+          statusLine.innerHTML = `<span class="spinner"></span> <span>Comando #${cmdId} em execução...</span>`;
+          return;
+        }
+        if (item.status === 'done' || item.status === 'failed') {
+          clearInterval(shellWatchTimer);
+          shellWatchTimer = null;
+          btn.disabled = false;
+          const ok = item.status === 'done';
+          statusLine.innerHTML = `<span class="badge ${ok ? 'on' : 'off'}">${ok ? 'CONCLUÍDO' : 'FALHOU'}</span> <span class="sub">Comando #${cmdId} · ${fmtDate(item.finished_at)}</span>`;
+          outputEl.textContent = item.output || '(sem saída)';
+        }
+      } catch {}
+    }, 1500);
+  } catch (err) {
+    btn.disabled = false;
+    statusLine.innerHTML = `<span class="badge off">ERRO</span> <span class="sub">${esc(err.message)}</span>`;
+    toast(err.message, 'err');
+  }
+}
+
+/* --- Fluxo de Acesso Remoto --- */
+function openRemoteModal(id) {
+  const m = getMachine(id);
+  if (!m) return;
+  openModal(`
+    <div class="modal-head">
+      <h3>${ICONS.monitor} Solicitar Acesso Remoto — ${esc(m.display_name || m.hostname)}</h3>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+    <p class="sub" style="font-size:13px;line-height:1.55;margin-top:0">
+      Uma janela será exibida na tela de <strong>${esc(m.logged_user || m.hostname)}</strong> mostrando seu nome e o motivo abaixo.
+      O acesso só é liberado se o colaborador clicar em <strong>Autorizar</strong> (com senha temporária única e auditoria completa).
+    </p>
+    <label for="remoteReason">Motivo do atendimento / número do chamado</label>
+    <input id="remoteReason" placeholder="Ex: Chamado #4821 — Configurar impressora / VPN" autofocus onkeydown="if(event.key==='Enter')submitRemoteRequest(${id})">
+    <div class="modal-footer">
+      <button class="ghost" onclick="closeModal()">Cancelar</button>
+      <button class="ok" id="btnSendRemote" onclick="submitRemoteRequest(${id})">Enviar solicitação</button>
+    </div>
+  `);
+}
+
+async function submitRemoteRequest(id) {
+  const m = getMachine(id);
+  const hostname = m ? m.hostname : ('#' + id);
   const reason = (document.getElementById('remoteReason').value || '').trim();
   if (!reason) { toast('Informe o motivo do suporte.', 'warn'); return; }
   const btn = document.getElementById('btnSendRemote');
@@ -458,7 +1985,10 @@ async function submitRemoteRequest(id, hostname) {
 
 function watchRemoteSession(sid, hostname) {
   openModal(`
-    <h3>Aguardando autorização — ${esc(hostname)}</h3>
+    <div class="modal-head">
+      <h3>Aguardando autorização — ${esc(hostname)}</h3>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
     <div style="display:flex;align-items:center;gap:12px;margin:18px 0">
       <span class="spinner"></span>
       <span>Solicitação #${sid} enviada. Aguardando o colaborador clicar em <strong>Autorizar</strong> na estação (até 90s)...</span>
@@ -480,8 +2010,11 @@ function watchRemoteSession(sid, hostname) {
         toast('Acesso remoto autorizado em ' + hostname + '!', 'ok');
         const vncUrl = '/vnc.html?session=' + sid;
         openModal(`
-          <h3 style="color:var(--ok)">✔ Acesso Autorizado — ${esc(hostname)}</h3>
-          <p class="sub" style="font-size:13px;line-height:1.5">
+          <div class="modal-head">
+            <h3 style="color:var(--ok)">✔ Acesso Autorizado — ${esc(hostname)}</h3>
+            <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+          </div>
+          <p class="sub" style="font-size:13px;line-height:1.55">
             Autorizado por <strong>${esc(s.station_user || 'colaborador')}</strong> em ${fmtDate(s.responded_at)}.
             A tela remota abre direto no navegador (sem instalar nenhum programa e com auditoria completa).
           </p>
@@ -495,11 +2028,14 @@ function watchRemoteSession(sid, hostname) {
         `);
       } else {
         const msg = s.status === 'denied'
-          ? (s.detail && !s.detail.startsWith('recusado') ? s.detail : 'O colaborador recusou a solicitação de acesso remoto.')
+          ? 'O colaborador recusou a solicitação de acesso remoto.'
           : 'Tempo esgotado sem resposta na estação.';
         toast(msg, 'warn');
         openModal(`
-          <h3 style="color:var(--err)">✖ Acesso não autorizado — ${esc(hostname)}</h3>
+          <div class="modal-head">
+            <h3 style="color:var(--err)">✖ Acesso não autorizado — ${esc(hostname)}</h3>
+            <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+          </div>
           <p style="color:var(--muted)">${esc(msg)}</p>
           <div class="modal-footer"><button class="ghost" onclick="closeModal()">Fechar</button></div>
         `);
@@ -517,84 +2053,142 @@ async function endRemote(sid, hostname) {
 }
 
 /* --- Cofre de Senhas --- */
+let revealedSecrets = null;
+function copySecret(key, label) {
+  if (revealedSecrets && revealedSecrets[key]) copyText(revealedSecrets[key], label);
+}
+
 async function reveal(id) {
   try {
     const d = await api('/api/machines/' + id + '/reveal', { method: 'POST' });
+    revealedSecrets = d;
     openModal(`
-      <h3>Cofre de Credenciais — ${esc(d.hostname)}</h3>
-      <p class="sub" style="font-size:12px">Descriptografado sob demanda (AES-256-GCM). Esta visualização foi registrada na auditoria.</p>
+      <div class="modal-head">
+        <h3>${ICONS.key} Cofre de Credenciais — ${esc(d.hostname)}</h3>
+        <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+      </div>
+      <p class="sub" style="font-size:12.5px;margin-top:0">Descriptografado sob demanda (AES-256-GCM). Esta visualização foi registrada na auditoria.</p>
       <label>Usuário admin local (sudo)</label>
-      <div class="secret-row"><code>${esc(d.usuario)}</code><button class="sm" onclick="copyText('${esc(d.usuario)}','Usuário')">Copiar</button></div>
+      <div class="secret-row"><code class="mono">${esc(d.usuario)}</code><button class="sm" onclick="copySecret('usuario','Usuário')">Copiar</button></div>
       <label>Senha admin local</label>
-      <div class="secret-row"><code>${esc(d.senha)}</code><button class="sm" onclick="copyText('${esc(d.senha)}','Senha admin')">Copiar</button></div>
+      <div class="secret-row"><code class="mono">${esc(d.senha)}</code><button class="sm" onclick="copySecret('senha','Senha admin')">Copiar</button></div>
       <label>Senha root</label>
-      <div class="secret-row"><code>${esc(d.root_senha || '(não definida)')}</code><button class="sm" onclick="copyText('${esc(d.root_senha)}','Senha root')">Copiar</button></div>
+      <div class="secret-row"><code class="mono">${esc(d.root_senha || '(não definida)')}</code><button class="sm" ${d.root_senha ? '' : 'disabled'} onclick="copySecret('root_senha','Senha root')">Copiar</button></div>
       <div class="modal-footer" style="justify-content:space-between">
-        <button class="danger sm" onclick="askCmd(${id},'rotate_password','${esc(d.hostname)}')">Rotacionar senhas agora</button>
+        <button class="danger-soft sm" onclick="askCmd(${id},'rotate_password')">Rotacionar senhas agora</button>
         <button class="ghost" onclick="closeModal()">Fechar</button>
       </div>
     `);
   } catch (err) { toast(err.message, 'err'); }
 }
 
-/* --- Ações administrativas (confirmação via modal, sem confirm/alert) --- */
-function askCmd(id, action, hostname) {
+/* --- Ações administrativas --- */
+function askCmd(id, action) {
+  const m = getMachine(id);
+  const label = m ? (m.display_name ? `${m.display_name} (${m.hostname})` : m.hostname) : ('#' + id);
   const cfg = {
-    reboot: ['Reiniciar estação', `Deseja reiniciar "${hostname}" agora?`, 'Reiniciar', true],
-    shutdown: ['Desligar estação', `Deseja desligar "${hostname}" agora?`, 'Desligar', true],
-    apt_upgrade: ['Atualizar pacotes', `Executar "apt update && full-upgrade" em "${hostname}"?`, 'Atualizar', false],
-    lock_screen: ['Bloquear tela', `Bloquear imediatamente a tela de "${hostname}"?`, 'Bloquear', false],
-    rotate_password: ['Rotacionar senhas', `Gerar e aplicar novas senhas aleatórias (admin e root) em "${hostname}"?`, 'Rotacionar', true],
+    reboot: ['Reiniciar estação', `Deseja reiniciar "${label}" agora?`, 'Reiniciar', true],
+    shutdown: ['Desligar estação', `Deseja desligar "${label}" agora?`, 'Desligar', true],
+    apt_upgrade: ['Atualizar pacotes', `Executar "apt update && full-upgrade" em "${label}"?`, 'Atualizar', false],
+    lock_screen: ['Bloquear tela', `Bloquear imediatamente a tela de "${label}"?`, 'Bloquear', false],
+    rotate_password: ['Rotacionar senhas', `Gerar e aplicar novas senhas aleatórias (admin e root) em "${label}"?`, 'Rotacionar', true],
   }[action];
   if (!cfg) return;
   confirmModal(cfg[0], cfg[1], cfg[2], cfg[3], async () => {
     try {
       await api(`/api/machines/${id}/command`, { method: 'POST', body: JSON.stringify({ action }) });
-      toast(`Ação "${cfg[0]}" enviada para ${hostname} (executa em até 5s).`, 'ok');
+      toast(`Ação "${cfg[0]}" enviada para ${label} (executa em até 5s).`, 'ok');
     } catch (err) { toast(err.message, 'err'); }
   });
 }
 
-async function openHistory(id, hostname) {
+async function openHistory(id) {
+  const m = getMachine(id);
+  const title = m ? (m.display_name ? `${m.display_name} (${m.hostname})` : m.hostname) : ('#' + id);
   try {
     const d = await api(`/api/machines/${id}/commands`);
+    const badgeMap = { done: 'on', failed: 'off', running: 'info', pending: 'warn' };
     const hist = (d.commands || []).map(c => `
-      <div style="margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px">
-        <div class="sub">#${c.id} <strong style="color:var(--text)">${esc(c.action)}</strong> — <strong>${esc(c.status)}</strong> por ${esc(c.requested_by)} em ${fmtDate(c.created_at)}</div>
-        ${c.output ? '<pre>'+esc(c.output)+'</pre>' : ''}
+      <div style="margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:12px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
+          <span class="mono sub">#${c.id}</span>
+          <strong style="color:var(--text)">${esc(c.action)}</strong>
+          <span class="badge ${badgeMap[c.status] || 'warn'}" style="font-size:10px">${esc(c.status.toUpperCase())}</span>
+          <span class="sub">por ${esc(c.requested_by)} · ${fmtDate(c.created_at)}</span>
+        </div>
+        ${c.payload ? `<div class="sub mono" style="margin-top:5px;color:var(--blue)">$ ${esc(c.payload)}</div>` : ''}
+        ${c.output ? '<pre>' + esc(c.output) + '</pre>' : ''}
       </div>
-    `).join('') || '<p class="sub">Nenhuma ação executada nesta estação ainda.</p>';
+    `).join('') || '<div class="empty-state"><strong>Sem histórico</strong>Nenhuma ação executada nesta estação ainda.</div>';
+
     openModal(`
-      <h3>Histórico de Ações — ${esc(hostname)}</h3>
-      <div style="max-height:420px;overflow-y:auto;margin-top:12px">${hist}</div>
-      <div class="modal-footer">
-        <button class="danger sm" onclick="askCmd(${id},'shutdown','${esc(hostname)}')">Desligar estação</button>
-        <button class="ghost sm" onclick="openHistory(${id},'${esc(hostname)}')">Recarregar</button>
-        <button class="ghost sm" onclick="closeModal()">Fechar</button>
+      <div class="modal-head">
+        <h3>${ICONS.history} Histórico — ${esc(title)}</h3>
+        <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+      </div>
+      <div style="max-height:440px;overflow-y:auto;margin-top:8px">${hist}</div>
+      <div class="modal-footer" style="justify-content:space-between">
+        <button class="danger-soft sm" ${m && m.online ? '' : 'disabled'} onclick="askCmd(${id},'shutdown')">${ICONS.power} Desligar</button>
+        <div style="display:flex;gap:8px">
+          <button class="ghost sm" onclick="openHistory(${id})">Recarregar</button>
+          <button class="ghost sm" onclick="closeModal()">Fechar</button>
+        </div>
       </div>
     `);
   } catch (err) { toast(err.message, 'err'); }
 }
 
+/* --- Aba Sessões Remotas (com busca e ordenação) --- */
 async function loadRemoteSessions() {
   try {
     const d = await api('/api/remote');
-    const mapBadge = { approved: 'on', ended: 'vpn', denied: 'off', timeout: 'warn', pending: 'warn', notified: 'warn' };
-    document.getElementById('remoteBody').innerHTML = (d.sessions || []).map(s => `
-      <tr>
-        <td>#${s.id}</td>
-        <td><strong>${esc(s.hostname)}</strong></td>
-        <td>${esc(s.operator)}<div class="sub">${esc(s.operator_ip)}</div></td>
-        <td>${esc(s.station_user || '-')}</td>
-        <td>${esc(s.reason)}</td>
-        <td><span class="badge ${mapBadge[s.status] || 'warn'}">${esc(s.status.toUpperCase())}</span></td>
-        <td class="sub">${fmtDate(s.requested_at)}</td>
-        <td class="sub">${fmtDate(s.responded_at)}${s.ended_at ? '<br>Fim: '+fmtDate(s.ended_at):''}</td>
-      </tr>
-    `).join('') || '<tr><td colspan="8" class="sub" style="padding:20px;text-align:center">Nenhuma sessão remota registrada ainda.</td></tr>';
+    remoteSessions = d.sessions || [];
+    document.getElementById('tabCountRemote').textContent = remoteSessions.length;
+    renderRemoteSessions();
   } catch {}
 }
 
+function sortRemote(field) {
+  if (remoteSort.field === field) remoteSort.dir = remoteSort.dir === 'asc' ? 'desc' : 'asc';
+  else remoteSort = { field, dir: (field === 'id' || field === 'requested_at') ? 'desc' : 'asc' };
+  renderRemoteSessions();
+}
+
+function renderRemoteSessions() {
+  const q = (document.getElementById('remoteSearch')?.value || '').trim().toLowerCase();
+  const rows = remoteSessions.filter(s => !q || [s.id, s.hostname, s.operator, s.operator_ip, s.station_user, s.reason, s.status].join(' ').toLowerCase().includes(q));
+  const dir = remoteSort.dir === 'asc' ? 1 : -1;
+  rows.sort((a, b) => {
+    const f = remoteSort.field;
+    if (f === 'id') return (a.id - b.id) * dir;
+    if (f === 'requested_at') return ((new Date(a.requested_at || 0)) - (new Date(b.requested_at || 0))) * dir;
+    return natCmp(a[f], b[f]) * dir;
+  });
+
+  document.querySelectorAll('th[data-rsort]').forEach(th => {
+    const active = th.dataset.rsort === remoteSort.field;
+    th.classList.toggle('sorted', active);
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.textContent = active ? (remoteSort.dir === 'asc' ? '↑' : '↓') : '↕';
+  });
+  document.getElementById('remoteCount').textContent = `${rows.length} ${rows.length === 1 ? 'sessão' : 'sessões'}`;
+
+  const mapBadge = { approved: 'on', ended: 'info', denied: 'off', timeout: 'warn', pending: 'warn', notified: 'warn' };
+  document.getElementById('remoteBody').innerHTML = rows.map(s => `
+    <tr>
+      <td class="mono sub">#${s.id}</td>
+      <td><strong class="mono">${esc(s.hostname)}</strong></td>
+      <td>${esc(s.operator)}<div class="sub mono">${esc(s.operator_ip || '-')}</div></td>
+      <td>${esc(s.station_user || '-')}</td>
+      <td>${esc(s.reason)}</td>
+      <td><span class="badge ${mapBadge[s.status] || 'warn'}">${esc(s.status.toUpperCase())}</span></td>
+      <td class="sub num-tab">${fmtDate(s.requested_at)}</td>
+      <td class="sub num-tab">${fmtDate(s.responded_at)}${s.ended_at ? '<br>Fim: ' + fmtDate(s.ended_at) : ''}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="8"><div class="empty-state"><strong>Nenhuma sessão remota encontrada</strong></div></td></tr>';
+}
+
+/* --- Aba Auditoria (com busca e ordenação) --- */
 async function loadAudit() {
   try {
     const d = await api('/api/audit');
@@ -603,19 +2197,52 @@ async function loadAudit() {
   } catch {}
 }
 
+function sortAudit(field) {
+  if (auditSort.field === field) auditSort.dir = auditSort.dir === 'asc' ? 'desc' : 'asc';
+  else auditSort = { field, dir: field === 'created_at' ? 'desc' : 'asc' };
+  renderAudit();
+}
+
 function renderAudit() {
-  const q = (document.getElementById('auditSearch').value || '').toLowerCase();
-  const rows = auditRows.filter(a => [a.actor, a.action, a.target_hostname, a.ip, a.details].join(' ').toLowerCase().includes(q));
+  const q = (document.getElementById('auditSearch')?.value || '').trim().toLowerCase();
+  const rows = auditRows.filter(a => !q || [a.actor, a.action, a.target_hostname, a.ip, a.details].join(' ').toLowerCase().includes(q));
+  const dir = auditSort.dir === 'asc' ? 1 : -1;
+  rows.sort((a, b) => {
+    const f = auditSort.field;
+    if (f === 'created_at') return ((new Date(a.created_at || 0)) - (new Date(b.created_at || 0))) * dir;
+    if (f === 'ip') {
+      const na = ipToNum(a.ip), nb = ipToNum(b.ip);
+      if (na !== null && nb !== null) return (na - nb) * dir;
+    }
+    return natCmp(a[f], b[f]) * dir;
+  });
+
+  document.querySelectorAll('th[data-asort]').forEach(th => {
+    const active = th.dataset.asort === auditSort.field;
+    th.classList.toggle('sorted', active);
+    const arrow = th.querySelector('.sort-arrow');
+    if (arrow) arrow.textContent = active ? (auditSort.dir === 'asc' ? '↑' : '↓') : '↕';
+  });
+  document.getElementById('auditCount').textContent = `${rows.length} ${rows.length === 1 ? 'registro' : 'registros'}`;
+
+  const actionColor = (act) => {
+    if (!act) return 'info';
+    if (act.includes('delete') || act.includes('failed') || act.includes('denied')) return 'off';
+    if (act.includes('approved') || act === 'login' || act === 'provision') return 'on';
+    if (act.includes('reveal') || act.includes('rotate')) return 'vpn';
+    return 'info';
+  };
+
   document.getElementById('auditBody').innerHTML = rows.map(a => `
     <tr>
-      <td class="sub">${fmtDate(a.created_at)}</td>
+      <td class="sub num-tab">${fmtDate(a.created_at)}</td>
       <td><strong>${esc(a.actor)}</strong></td>
-      <td><span class="badge vpn">${esc(a.action)}</span></td>
-      <td>${esc(a.target_hostname || '-')}</td>
-      <td class="sub">${esc(a.ip || '-')}</td>
+      <td><span class="badge ${actionColor(a.action)}">${esc(a.action)}</span></td>
+      <td class="mono">${esc(a.target_hostname || '-')}</td>
+      <td class="sub mono">${esc(a.ip || '-')}</td>
       <td class="sub">${esc(a.details || '-')}</td>
     </tr>
-  `).join('') || '<tr><td colspan="6" class="sub" style="padding:20px;text-align:center">Sem registros.</td></tr>';
+  `).join('') || '<tr><td colspan="6"><div class="empty-state"><strong>Sem registros de auditoria</strong></div></td></tr>';
 }
 
 api('/api/auth/me').then(d => showApp(d.usuario)).catch(() => showLogin());
