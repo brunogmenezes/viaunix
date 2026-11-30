@@ -5,6 +5,12 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.4] - 2026-11-30
+
+### Corrigido
+- Instalador (ISO): reescrito `viaunix-installer-network` como assistente unificado em Python 3 + GTK3 (substituindo o `zenity --radiolist` com bug no GTK4/Debian 13 e incorporando o antigo `viaunix-installer-diag` em uma única janela), corrigindo o travamento/loop ao selecionar **Cabo de rede (Ethernet)** e clicar em **OK**; adicionados `python3-gi` e `gir1.2-gtk-3.0` explicitamente à lista da ISO e `chmod +x` garantido em `scripts/build.sh`. Exige gerar ISO nova.
+- Release `v1.2.4` (`VERSION`, `viaunix-release` 1.2.4, `os-release`, `issue`, `branding.desc`).
+
 ## [1.2.3] - 2026-11-26
 
 ### Corrigido

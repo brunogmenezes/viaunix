@@ -1,164 +1,808 @@
-#!/bin/bash
-# ViaUnix - Assistente de rede do instalador (executa antes do Calamares).
-#  1) Pergunta se a conexao sera cabeada ou Wi-Fi.
-#  2) Wi-Fi: lista as redes (SSID), pede a senha e conecta via NetworkManager.
-#  3) So avanca quando ha comunicacao com o servidor de provisionamento.
-# Retorno: 0 = rede OK (segue para o Calamares); 1 = usuario cancelou.
+#!/usr/bin/env python3
+"""ViaUnix - Assistente unificado de rede e diagnostico do instalador (GTK3).
 
-CONF=/etc/viaunix/provision.conf
-PROVISION_URL="http://172.16.152.2:8088/api/provision"
-# shellcheck disable=SC1090
-[ -f "$CONF" ] && . "$CONF"
-HEALTH_URL="${PROVISION_URL%/api/provision}/health"
+Executa antes do Calamares em uma unica janela (sem Zenity):
+  1. Escolha de conexao: Cabo de rede (Ethernet) ou Wi-Fi (rede sem fio).
+  2. Wi-Fi (opcional): lista SSIDs via NetworkManager, suporta rede oculta e senha.
+  3. Diagnostico rapido de rede:
+       - Servidor ViaUnix (health check HTTP)
+       - ping jupiter.com.br
+       - ping vpn.jupiter.com.br
+       - ping 8.8.8.8
 
-# true  = so avanca com comunicacao com o servidor (padrao)
-# false = avanca assim que houver conexao de rede (o provisionamento tem fila offline)
-REQUIRE_SERVER=true
+Retorno:
+  0 = prosseguir para o Calamares
+  1 = usuario cancelou a instalacao
+"""
 
-TITLE="Instalação do ViaUnix"
-SCAN_FILE=$(mktemp)
-CONNECT_OUT=$(mktemp)
-trap 'rm -f "$SCAN_FILE" "$CONNECT_OUT"' EXIT
+import logging
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
 
-SCREEN_W="${VIAUNIX_SCREEN_W:-800}"
-SCREEN_H="${VIAUNIX_SCREEN_H:-600}"
-clamp_w() { local max=$((SCREEN_W - 40)); [ "$max" -lt 360 ] && max=360; [ "$1" -gt "$max" ] && echo "$max" || echo "$1"; }
-clamp_h() { local max=$((SCREEN_H - 80)); [ "$max" -lt 240 ] && max=240; [ "$1" -gt "$max" ] && echo "$max" || echo "$1"; }
+import gi
 
-DLG_W=$(clamp_w 440)
-LIST_W=$(clamp_w 600)
-LIST_H=$(clamp_h 380)
-MODE_W=$(clamp_w 480)
-MODE_H=$(clamp_h 260)
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-zen() { zenity --title="$TITLE" "$@"; }
-nm() { sudo -n nmcli "$@"; }
+LOG_FILE = "/tmp/viaunix-installer-network.log"
+logging.basicConfig(
+    filename=LOG_FILE,
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+)
 
-server_ok() { curl -fsS --max-time 4 "$HEALTH_URL" >/dev/null 2>&1; }
+CONF_PATH = "/etc/viaunix/provision.conf"
+DEFAULT_PROVISION_URL = "http://172.16.152.2:8088/api/provision"
 
-wait_server() {
-    [ "$REQUIRE_SERVER" = true ] || return 0
-    local i
-    for i in 1 2 3 4 5; do
-        server_ok && return 0
-        sleep 1
-    done
-    return 1
+PING_TESTS = [
+    ("ping jupiter.com.br", "jupiter.com.br"),
+    ("ping vpn.jupiter.com.br", "vpn.jupiter.com.br"),
+    ("ping 8.8.8.8", "8.8.8.8"),
+]
+
+CSS = b"""
+window.viaunix-wizard {
+    background-color: #0e284e;
+    border: 2px solid #2b5fa8;
 }
-
-has_wifi() { nm -t -f TYPE device 2>/dev/null | grep -qx 'wifi'; }
-
-scan_wifi() {
-    nm radio wifi on >/dev/null 2>&1
-    sudo -n rfkill unblock wifi >/dev/null 2>&1
-    nm -t -f SIGNAL,SECURITY,SSID device wifi list --rescan yes > "$SCAN_FILE" 2>/dev/null
+label {
+    color: #eef4ff;
 }
-
-connect_wifi() {  # ssid senha oculta(0/1)
-    local ssid="$1" pass="$2" hidden="$3"
-    local -a args=(device wifi connect "$ssid")
-    [ -n "$pass" ] && args+=(password "$pass")
-    [ "$hidden" = 1 ] && args+=(hidden yes)
-    nm connection delete id "$ssid" >/dev/null 2>&1
-    nm "${args[@]}" > "$CONNECT_OUT" 2>&1
+label.title {
+    font-size: 19px;
+    font-weight: bold;
+    color: #ff9f1a;
 }
-
-wired_flow() {
-    while true; do
-        if wait_server; then
-            return 0
-        fi
-        zen --question --width="$DLG_W" --ok-label="Tentar novamente" --cancel-label="Voltar" \
-            --text="Sem comunicação com o servidor ($HEALTH_URL).\n\nConecte o cabo de rede e tente novamente." || return 2
-    done
+label.subtitle {
+    font-size: 13px;
+    color: #c8daf5;
 }
-
-wifi_flow() {
-    if ! has_wifi; then
-        zen --error --width="$DLG_W" --text="Nenhum adaptador Wi-Fi foi detectado neste computador.\n\nUse a conexão por cabo de rede."
-        return 2
-    fi
-
-    while true; do
-        scan_wifi
-
-        local -a rows=()
-        local -A seen=() secmap=()
-        local line sig sec ssid
-        while IFS= read -r line; do
-            IFS=: read -r sig sec ssid <<< "$line"
-            ssid=${ssid//\\:/:}
-            ssid=${ssid//\\\\/\\}
-            [ -n "$ssid" ] || continue
-            [ -n "${seen[$ssid]:-}" ] && continue
-            seen[$ssid]=1
-            secmap[$ssid]="$sec"
-            rows+=("$ssid" "${sig}%" "${sec:-Aberta}")
-        done < <(sort -t: -k1,1nr "$SCAN_FILE")
-        rows+=("[ Atualizar lista ]" "" "" "[ Rede oculta... ]" "" "")
-
-        local choice
-        choice=$(zen --list --width="$LIST_W" --height="$LIST_H" \
-            --text="Selecione a rede Wi-Fi para conectar este computador:" \
-            --column="Rede (SSID)" --column="Sinal" --column="Segurança" "${rows[@]}") || return 2
-
-        local hidden=0 need_pass=0 pass=""
-        case "$choice" in
-            "[ Atualizar lista ]") continue ;;
-            "[ Rede oculta... ]")
-                choice=$(zen --entry --width="$DLG_W" --text="Nome da rede oculta (SSID):") || continue
-                [ -n "$choice" ] || continue
-                hidden=1
-                if zen --question --width="$DLG_W" --ok-label="Sim" --cancel-label="Não" --text="A rede \"$choice\" possui senha?"; then
-                    need_pass=1
-                fi
-                ;;
-            *)
-                case "${secmap[$choice]:-}" in
-                    *802.1X*)
-                        zen --warning --width="$DLG_W" --text="A rede \"$choice\" usa autenticação corporativa (802.1X), que não é suportada neste assistente.\n\nEscolha outra rede ou use o cabo de rede."
-                        continue
-                        ;;
-                    ""|"--") need_pass=0 ;;
-                    *) need_pass=1 ;;
-                esac
-                ;;
-        esac
-
-        if [ "$need_pass" = 1 ]; then
-            pass=$(zen --entry --width="$DLG_W" --hide-text --text="Digite a senha da rede \"$choice\":") || continue
-        fi
-
-        if connect_wifi "$choice" "$pass" "$hidden"; then
-            if wait_server; then
-                return 0
-            fi
-            nm connection delete id "$choice" >/dev/null 2>&1
-            zen --error --width="$DLG_W" --text="Conectado à rede \"$choice\", mas sem comunicação com o servidor.\n\nVerifique se esta rede tem acesso ao servidor ou escolha outra."
-        else
-            nm connection delete id "$choice" >/dev/null 2>&1
-            zen --error --no-markup --width="$DLG_W" \
-                --text="Não foi possível conectar a \"$choice\".\n\nVerifique a senha e o sinal da rede.\n\n$(tail -n 1 "$CONNECT_OUT")"
-        fi
-    done
+label.step-row {
+    font-size: 14px;
+    padding: 3px 0;
 }
+label.status-info {
+    font-size: 13px;
+    color: #93aed6;
+}
+label.status-err {
+    font-size: 13px;
+    color: #ff7675;
+    font-weight: bold;
+}
+label.status-ok {
+    font-size: 13px;
+    color: #2ecc71;
+    font-weight: bold;
+}
+radiobutton {
+    color: #eef4ff;
+    font-size: 14px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background-color: #153768;
+}
+radiobutton:checked {
+    background-color: #1c4a8a;
+}
+entry {
+    background-color: #091c38;
+    color: #ffffff;
+    border: 1px solid #2b5fa8;
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+treeview.view {
+    background-color: #091c38;
+    color: #eef4ff;
+    font-size: 13px;
+}
+treeview.view:selected {
+    background-color: #1c4a8a;
+    color: #ffffff;
+}
+button.primary {
+    background-image: none;
+    background-color: #2ecc71;
+    color: #081529;
+    font-weight: bold;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 18px;
+}
+button.primary:disabled {
+    background-color: #2c5b48;
+    color: #93aed6;
+}
+button.secondary {
+    background-image: none;
+    background-color: #1c4a8a;
+    color: #ffffff;
+    font-weight: bold;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+}
+button.secondary:disabled {
+    background-color: #153159;
+    color: #7c98bf;
+}
+button.danger {
+    background-image: none;
+    background-color: #3b2435;
+    color: #ffb8b8;
+    font-weight: bold;
+    border: 1px solid #7a3345;
+    border-radius: 6px;
+    padding: 8px 14px;
+}
+"""
 
-while true; do
-    mode=$(zen --list --radiolist --width="$MODE_W" --height="$MODE_H" \
-        --text="<b>Bem-vindo ao instalador do ViaUnix</b>\n\nEste computador precisa de acesso à rede para ser registrado no servidor.\nComo ele será conectado?" \
-        --column="Escolha" --column="Valor" --column="Conexão" \
-        TRUE cabeada "Cabo de rede (Ethernet)" \
-        FALSE wifi "Wi-Fi (rede sem fio)" \
-        --hide-column=2 --print-column=2) || exit 1
 
-    case "$mode" in
-        cabeada) wired_flow; rc=$? ;;
-        wifi)    wifi_flow;  rc=$? ;;
-        *)       exit 1 ;;
-    esac
-    if [ "$rc" -eq 0 ]; then
-        # Diagnostico rapido (ping jupiter.com.br, vpn.jupiter.com.br, 8.8.8.8)
-        /usr/local/bin/viaunix-installer-diag
-        [ "$?" -eq 0 ] && exit 0
-    fi
-done
+def load_health_url() -> str:
+    url = DEFAULT_PROVISION_URL
+    if os.path.isfile(CONF_PATH):
+        try:
+            with open(CONF_PATH, "r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    line = line.strip()
+                    if line.startswith("PROVISION_URL="):
+                        val = line.split("=", 1)[1].strip().strip('"').strip("'")
+                        if val:
+                            url = val
+        except Exception as exc:
+            logging.warning("Falha lendo %s: %s", CONF_PATH, exc)
+    if url.endswith("/api/provision"):
+        return url[: -len("/api/provision")] + "/health"
+    return url.rstrip("/") + "/health"
+
+
+def run_nmcli(args: list[str], timeout: int = 25) -> subprocess.CompletedProcess:
+    cmd = ["sudo", "-n", "nmcli"] + args
+    return subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        timeout=timeout,
+    )
+
+
+def has_wifi_adapter() -> bool:
+    try:
+        res = run_nmcli(["-t", "-f", "TYPE", "device"], timeout=8)
+        return any(line.strip() == "wifi" for line in res.stdout.splitlines())
+    except Exception as exc:
+        logging.warning("Erro verificando adaptador Wi-Fi: %s", exc)
+        return False
+
+
+def scan_wifi_networks() -> list[tuple[str, int, str]]:
+    try:
+        run_nmcli(["radio", "wifi", "on"], timeout=8)
+        subprocess.run(
+            ["sudo", "-n", "rfkill", "unblock", "wifi"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        res = run_nmcli(
+            ["-t", "-f", "SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", "yes"],
+            timeout=20,
+        )
+    except Exception as exc:
+        logging.warning("Erro no scan Wi-Fi: %s", exc)
+        return []
+
+    networks: dict[str, tuple[int, str]] = {}
+    for raw in res.stdout.splitlines():
+        if not raw.strip():
+            continue
+        # nmcli -t escapa ':' como '\:'
+        parts = re.split(r"(?<!\\):", raw, maxsplit=2)
+        if len(parts) < 3:
+            continue
+        sig_str, sec, ssid = parts
+        ssid = ssid.replace(r"\:", ":").replace(r"\\", "\\").strip()
+        if not ssid:
+            continue
+        try:
+            sig = int(sig_str.strip())
+        except ValueError:
+            sig = 0
+        sec = sec.strip() or "Aberta"
+        if ssid not in networks or sig > networks[ssid][0]:
+            networks[ssid] = (sig, sec)
+
+    return sorted(
+        [(ssid, sig, sec) for ssid, (sig, sec) in networks.items()],
+        key=lambda item: item[1],
+        reverse=True,
+    )
+
+
+def connect_wifi(ssid: str, password: str, hidden: bool) -> tuple[bool, str]:
+    try:
+        run_nmcli(["connection", "delete", "id", ssid], timeout=8)
+    except Exception:
+        pass
+    args = ["device", "wifi", "connect", ssid]
+    if password:
+        args += ["password", password]
+    if hidden:
+        args += ["hidden", "yes"]
+    try:
+        res = run_nmcli(args, timeout=30)
+        out = (res.stdout or "").strip()
+        last_line = out.splitlines()[-1] if out else ""
+        if res.returncode == 0:
+            return True, last_line or "Conectado"
+        return False, last_line or "Falha ao conectar"
+    except subprocess.TimeoutExpired:
+        return False, "Tempo esgotado ao conectar"
+    except Exception as exc:
+        return False, str(exc)
+
+
+def check_server_health(health_url: str) -> tuple[bool, str]:
+    last_err = "sem resposta"
+    for attempt in range(4):
+        t0 = time.monotonic()
+        try:
+            req = urllib.request.Request(health_url, method="GET")
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                if 200 <= resp.status < 300:
+                    ms = int((time.monotonic() - t0) * 1000)
+                    return True, f"OK ({ms} ms)"
+                last_err = f"HTTP {resp.status}"
+        except urllib.error.URLError as exc:
+            last_err = str(exc.reason) if getattr(exc, "reason", None) else "sem resposta"
+        except Exception as exc:
+            last_err = str(exc)
+        if attempt < 3:
+            time.sleep(1)
+    return False, last_err[:60]
+
+
+def run_ping(host: str) -> tuple[bool, str]:
+    try:
+        res = subprocess.run(
+            ["/usr/bin/ping", "-c", "1", "-W", "3", host],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=5,
+        )
+        if res.returncode == 0:
+            m = re.search(r"time=([0-9.]+)\s*ms", res.stdout)
+            detail = f"OK ({m.group(1)} ms)" if m else "OK"
+            return True, detail
+        return False, "sem resposta"
+    except Exception as exc:
+        logging.warning("Erro ping %s: %s", host, exc)
+        return False, "erro ao testar"
+
+
+class InstallerNetworkWizard(Gtk.Window):
+    def __init__(self) -> None:
+        super().__init__(title="Instalação do ViaUnix")
+        self.exit_code = 1
+        self.health_url = load_health_url()
+        self._auto_timer = None
+        self._countdown = 3
+        self._diag_run_id = 0
+
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            provider = Gtk.CssProvider()
+            provider.load_from_data(CSS)
+            Gtk.StyleContext.add_provider_for_screen(
+                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
+        self.get_style_context().add_class("viaunix-wizard")
+        self.set_position(Gtk.WindowPosition.CENTER)
+
+        screen_w = int(os.environ.get("VIAUNIX_SCREEN_W", "800") or 800)
+        screen_h = int(os.environ.get("VIAUNIX_SCREEN_H", "600") or 600)
+        win_w = min(560, max(440, screen_w - 40))
+        win_h = min(400, max(310, screen_h - 60))
+        self.compact = screen_h <= 600
+
+        self.set_default_size(win_w, win_h)
+        self.set_resizable(True)
+        self.set_border_width(14 if self.compact else 20)
+
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.stack.set_transition_duration(180)
+        self.add(self.stack)
+
+        self._build_mode_page()
+        self._build_wifi_page()
+        self._build_diag_page()
+
+        self.stack.set_visible_child_name("mode")
+        self.connect("destroy", self._on_destroy)
+        self.connect("key-press-event", self._on_key_press)
+
+    def _on_destroy(self, _w) -> None:
+        self._cancel_timer()
+        Gtk.main_quit()
+
+    def _on_key_press(self, _w, event) -> bool:
+        if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            if self.stack.get_visible_child_name() == "mode":
+                self._on_mode_next(None)
+                return True
+        return False
+
+    def _cancel_timer(self) -> None:
+        if self._auto_timer:
+            GLib.source_remove(self._auto_timer)
+            self._auto_timer = None
+
+    # ------------------------------------------------------------------
+    # Pagina 1: Escolha do tipo de conexao (Cabo ou Wi-Fi)
+    # ------------------------------------------------------------------
+    def _build_mode_page(self) -> None:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12 if self.compact else 16)
+
+        title = Gtk.Label(label="Instalação do ViaUnix")
+        title.get_style_context().add_class("title")
+        title.set_xalign(0.0)
+        box.pack_start(title, False, False, 0)
+
+        sub = Gtk.Label(
+            label=(
+                "Bem-vindo ao instalador do ViaUnix.\n"
+                "Este computador precisa de acesso à rede para ser registrado no servidor.\n"
+                "Como ele será conectado?"
+            )
+        )
+        sub.get_style_context().add_class("subtitle")
+        sub.set_xalign(0.0)
+        sub.set_line_wrap(True)
+        box.pack_start(sub, False, False, 0)
+
+        opts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.rb_wired = Gtk.RadioButton.new_with_label(None, "Cabo de rede (Ethernet)")
+        self.rb_wifi = Gtk.RadioButton.new_with_label_from_widget(
+            self.rb_wired, "Wi-Fi (rede sem fio)"
+        )
+        self.rb_wired.set_active(True)
+        opts.pack_start(self.rb_wired, False, False, 0)
+        opts.pack_start(self.rb_wifi, False, False, 0)
+        box.pack_start(opts, True, False, 4)
+
+        self.mode_status = Gtk.Label(label="")
+        self.mode_status.set_xalign(0.0)
+        self.mode_status.set_line_wrap(True)
+        self.mode_status.get_style_context().add_class("status-err")
+        box.pack_start(self.mode_status, False, False, 0)
+
+        btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        btn_cancel = Gtk.Button(label="Cancelar")
+        btn_cancel.get_style_context().add_class("danger")
+        btn_cancel.connect("clicked", self._on_cancel)
+        btns.pack_start(btn_cancel, False, False, 0)
+
+        btn_ok = Gtk.Button(label="Continuar")
+        btn_ok.get_style_context().add_class("primary")
+        btn_ok.connect("clicked", self._on_mode_next)
+        btns.pack_end(btn_ok, False, False, 0)
+        box.pack_end(btns, False, False, 0)
+
+        self.stack.add_named(box, "mode")
+
+    def _on_cancel(self, _w) -> None:
+        logging.info("Instalacao cancelada pelo usuario na tela de rede.")
+        self.exit_code = 1
+        self.close()
+
+    def _on_mode_next(self, _w) -> None:
+        self.mode_status.set_text("")
+        if self.rb_wired.get_active():
+            logging.info("Modo selecionado: Cabo de rede (Ethernet)")
+            self._open_diag()
+        else:
+            logging.info("Modo selecionado: Wi-Fi")
+            if not has_wifi_adapter():
+                self.mode_status.set_text(
+                    "Nenhum adaptador Wi-Fi foi detectado neste computador. Use o cabo de rede."
+                )
+                return
+            self._open_wifi()
+
+    # ------------------------------------------------------------------
+    # Pagina 2: Selecao e conexao Wi-Fi
+    # ------------------------------------------------------------------
+    def _build_wifi_page(self) -> None:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8 if self.compact else 12)
+
+        title = Gtk.Label(label="Conectar ao Wi-Fi")
+        title.get_style_context().add_class("title")
+        title.set_xalign(0.0)
+        box.pack_start(title, False, False, 0)
+
+        self.wifi_status = Gtk.Label(label="Buscando redes Wi-Fi...")
+        self.wifi_status.get_style_context().add_class("status-info")
+        self.wifi_status.set_xalign(0.0)
+        self.wifi_status.set_line_wrap(True)
+        box.pack_start(self.wifi_status, False, False, 0)
+
+        # Store: (ssid, sinal_texto, seguranca)
+        self.wifi_store = Gtk.ListStore(str, str, str)
+        self.wifi_tree = Gtk.TreeView(model=self.wifi_store)
+        self.wifi_tree.set_headers_visible(True)
+        self.wifi_tree.connect("row-activated", self._on_wifi_row_activated)
+
+        for idx, col_title in enumerate(("Rede (SSID)", "Sinal", "Segurança")):
+            renderer = Gtk.CellRendererText()
+            col = Gtk.TreeViewColumn(col_title, renderer, text=idx)
+            col.set_expand(idx == 0)
+            self.wifi_tree.append_column(col)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_height(130 if self.compact else 170)
+        scroll.add(self.wifi_tree)
+        box.pack_start(scroll, True, True, 0)
+
+        btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.btn_wifi_back = Gtk.Button(label="Voltar")
+        self.btn_wifi_back.get_style_context().add_class("secondary")
+        self.btn_wifi_back.connect("clicked", lambda _w: self.stack.set_visible_child_name("mode"))
+        btns.pack_start(self.btn_wifi_back, False, False, 0)
+
+        self.btn_wifi_scan = Gtk.Button(label="Atualizar")
+        self.btn_wifi_scan.get_style_context().add_class("secondary")
+        self.btn_wifi_scan.connect("clicked", lambda _w: self._start_wifi_scan())
+        btns.pack_start(self.btn_wifi_scan, False, False, 0)
+
+        self.btn_wifi_hidden = Gtk.Button(label="Rede oculta...")
+        self.btn_wifi_hidden.get_style_context().add_class("secondary")
+        self.btn_wifi_hidden.connect("clicked", self._on_wifi_hidden)
+        btns.pack_start(self.btn_wifi_hidden, False, False, 0)
+
+        self.btn_wifi_connect = Gtk.Button(label="Conectar")
+        self.btn_wifi_connect.get_style_context().add_class("primary")
+        self.btn_wifi_connect.connect("clicked", self._on_wifi_connect_clicked)
+        btns.pack_end(self.btn_wifi_connect, False, False, 0)
+
+        box.pack_end(btns, False, False, 0)
+        self.stack.add_named(box, "wifi")
+
+    def _open_wifi(self) -> None:
+        self.stack.set_visible_child_name("wifi")
+        self._start_wifi_scan()
+
+    def _set_wifi_busy(self, busy: bool, msg: str, is_err: bool = False) -> None:
+        self.btn_wifi_back.set_sensitive(not busy)
+        self.btn_wifi_scan.set_sensitive(not busy)
+        self.btn_wifi_hidden.set_sensitive(not busy)
+        self.btn_wifi_connect.set_sensitive(not busy)
+        ctx = self.wifi_status.get_style_context()
+        ctx.remove_class("status-info")
+        ctx.remove_class("status-err")
+        ctx.add_class("status-err" if is_err else "status-info")
+        self.wifi_status.set_text(msg)
+
+    def _start_wifi_scan(self) -> None:
+        self.wifi_store.clear()
+        self._set_wifi_busy(True, "Buscando redes Wi-Fi disponíveis...")
+
+        def worker() -> None:
+            nets = scan_wifi_networks()
+            GLib.idle_add(self._on_wifi_scan_done, nets)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_wifi_scan_done(self, nets: list[tuple[str, int, str]]) -> bool:
+        self.wifi_store.clear()
+        for ssid, sig, sec in nets:
+            self.wifi_store.append([ssid, f"{sig}%", sec])
+        if nets:
+            self._set_wifi_busy(False, f"{len(nets)} rede(s) encontrada(s). Selecione uma para conectar.")
+        else:
+            self._set_wifi_busy(
+                False,
+                "Nenhuma rede Wi-Fi encontrada. Clique em Atualizar ou Rede oculta.",
+                is_err=True,
+            )
+        return False
+
+    def _on_wifi_row_activated(self, _tree, _path, _col) -> None:
+        self._on_wifi_connect_clicked(None)
+
+    def _prompt_credentials(self, title: str, ssid: str | None, need_password: bool) -> tuple[str, str] | None:
+        dlg = Gtk.Dialog(title=title, transient_for=self, flags=Gtk.DialogFlags.MODAL)
+        dlg.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        dlg.add_button("Conectar", Gtk.ResponseType.OK)
+        dlg.set_default_response(Gtk.ResponseType.OK)
+        dlg.set_default_size(380, 140)
+        dlg.get_style_context().add_class("viaunix-wizard")
+
+        area = dlg.get_content_area()
+        area.set_border_width(14)
+        area.set_spacing(10)
+
+        entry_ssid = None
+        if ssid is None:
+            lbl_s = Gtk.Label(label="Nome da rede (SSID):")
+            lbl_s.set_xalign(0.0)
+            entry_ssid = Gtk.Entry()
+            entry_ssid.set_activates_default(True)
+            area.pack_start(lbl_s, False, False, 0)
+            area.pack_start(entry_ssid, False, False, 0)
+        else:
+            lbl_s = Gtk.Label(label=f'Rede: "{ssid}"')
+            lbl_s.set_xalign(0.0)
+            area.pack_start(lbl_s, False, False, 0)
+
+        entry_pass = None
+        if need_password:
+            lbl_p = Gtk.Label(label="Senha (deixe vazio se for rede aberta):")
+            lbl_p.set_xalign(0.0)
+            entry_pass = Gtk.Entry()
+            entry_pass.set_visibility(False)
+            entry_pass.set_activates_default(True)
+            area.pack_start(lbl_p, False, False, 0)
+            area.pack_start(entry_pass, False, False, 0)
+
+        dlg.show_all()
+        resp = dlg.run()
+        chosen_ssid = entry_ssid.get_text().strip() if entry_ssid else (ssid or "")
+        chosen_pass = entry_pass.get_text() if entry_pass else ""
+        dlg.destroy()
+
+        if resp != Gtk.ResponseType.OK or not chosen_ssid:
+            return None
+        return chosen_ssid, chosen_pass
+
+    def _on_wifi_hidden(self, _w) -> None:
+        creds = self._prompt_credentials("Conectar a rede oculta", None, True)
+        if not creds:
+            return
+        ssid, password = creds
+        self._start_wifi_connect(ssid, password, hidden=True)
+
+    def _on_wifi_connect_clicked(self, _w) -> None:
+        sel = self.wifi_tree.get_selection()
+        model, it = sel.get_selected()
+        if it is None:
+            self._set_wifi_busy(False, "Selecione uma rede Wi-Fi na lista.", is_err=True)
+            return
+        ssid = model[it][0]
+        sec = model[it][2]
+        if "802.1X" in sec:
+            self._set_wifi_busy(
+                False,
+                f'A rede "{ssid}" usa 802.1X corporativo (não suportado aqui). Escolha outra rede ou cabo.',
+                is_err=True,
+            )
+            return
+        need_pass = sec not in ("", "--", "Aberta")
+        password = ""
+        if need_pass:
+            creds = self._prompt_credentials("Senha do Wi-Fi", ssid, True)
+            if not creds:
+                return
+            _, password = creds
+        self._start_wifi_connect(ssid, password, hidden=False)
+
+    def _start_wifi_connect(self, ssid: str, password: str, hidden: bool) -> None:
+        self._set_wifi_busy(True, f'Conectando à rede "{ssid}"...')
+
+        def worker() -> None:
+            ok, msg = connect_wifi(ssid, password, hidden)
+            GLib.idle_add(self._on_wifi_connect_done, ssid, ok, msg)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_wifi_connect_done(self, ssid: str, ok: bool, msg: str) -> bool:
+        if ok:
+            logging.info("Wi-Fi conectado: %s", ssid)
+            self._open_diag()
+        else:
+            logging.warning("Falha Wi-Fi (%s): %s", ssid, msg)
+            self._set_wifi_busy(
+                False,
+                f'Não foi possível conectar a "{ssid}": {msg}',
+                is_err=True,
+            )
+        return False
+
+    # ------------------------------------------------------------------
+    # Pagina 3: Diagnostico rapido de rede
+    # ------------------------------------------------------------------
+    def _build_diag_page(self) -> None:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10 if self.compact else 14)
+
+        title = Gtk.Label(label="Diagnóstico Rápido de Rede")
+        title.get_style_context().add_class("title")
+        title.set_xalign(0.0)
+        box.pack_start(title, False, False, 0)
+
+        sub = Gtk.Label(label="Verificando conectividade antes de iniciar a instalação:")
+        sub.get_style_context().add_class("subtitle")
+        sub.set_xalign(0.0)
+        sub.set_line_wrap(True)
+        box.pack_start(sub, False, False, 0)
+
+        self.diag_labels = [
+            "Servidor ViaUnix (Manager)",
+            *[label for label, _host in PING_TESTS],
+        ]
+        self.diag_rows: list[Gtk.Label] = []
+        steps_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6 if self.compact else 8)
+        for label_text in self.diag_labels:
+            lbl = Gtk.Label()
+            lbl.set_xalign(0.0)
+            lbl.set_line_wrap(True)
+            lbl.get_style_context().add_class("step-row")
+            steps_box.pack_start(lbl, False, False, 0)
+            self.diag_rows.append(lbl)
+        box.pack_start(steps_box, True, True, 4)
+
+        self.diag_summary = Gtk.Label(label="")
+        self.diag_summary.set_xalign(0.0)
+        self.diag_summary.set_line_wrap(True)
+        box.pack_start(self.diag_summary, False, False, 0)
+
+        btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.btn_diag_back = Gtk.Button(label="Voltar")
+        self.btn_diag_back.get_style_context().add_class("secondary")
+        self.btn_diag_back.connect("clicked", self._on_diag_back)
+        btns.pack_start(self.btn_diag_back, False, False, 0)
+
+        self.btn_diag_retry = Gtk.Button(label="Tentar novamente")
+        self.btn_diag_retry.get_style_context().add_class("secondary")
+        self.btn_diag_retry.connect("clicked", lambda _w: self._start_diag())
+        btns.pack_start(self.btn_diag_retry, False, False, 0)
+
+        self.btn_diag_next = Gtk.Button(label="Continuar instalação")
+        self.btn_diag_next.get_style_context().add_class("primary")
+        self.btn_diag_next.connect("clicked", self._on_diag_continue)
+        btns.pack_end(self.btn_diag_next, False, False, 0)
+
+        box.pack_end(btns, False, False, 0)
+        self.stack.add_named(box, "diag")
+
+    def _open_diag(self) -> None:
+        self.stack.set_visible_child_name("diag")
+        self._start_diag()
+
+    def _start_diag(self) -> None:
+        self._cancel_timer()
+        self._diag_run_id += 1
+        run_id = self._diag_run_id
+
+        self.btn_diag_back.set_sensitive(False)
+        self.btn_diag_retry.set_sensitive(False)
+        self.btn_diag_next.set_sensitive(False)
+        self.btn_diag_next.set_label("Continuar instalação")
+        self.diag_summary.set_markup('<span foreground="#93aed6">Executando testes de rede...</span>')
+
+        for idx, label_text in enumerate(self.diag_labels):
+            self.diag_rows[idx].set_markup(
+                f'<span foreground="#93aed6">○</span>  <b>{label_text}</b>  <span foreground="#93aed6">aguardando...</span>'
+            )
+
+        threading.Thread(target=self._diag_worker, args=(run_id,), daemon=True).start()
+
+    def _diag_worker(self, run_id: int) -> None:
+        all_ok = True
+        server_ok = False
+
+        # Teste 0: Servidor ViaUnix Manager
+        GLib.idle_add(self._set_diag_running, run_id, 0, self.diag_labels[0])
+        ok, detail = check_server_health(self.health_url)
+        server_ok = ok
+        if not ok:
+            all_ok = False
+        GLib.idle_add(self._set_diag_result, run_id, 0, self.diag_labels[0], ok, detail)
+
+        # Testes 1..3: pings
+        for i, (label_text, host) in enumerate(PING_TESTS, start=1):
+            if run_id != self._diag_run_id:
+                return
+            GLib.idle_add(self._set_diag_running, run_id, i, label_text)
+            ok, detail = run_ping(host)
+            if not ok:
+                all_ok = False
+            GLib.idle_add(self._set_diag_result, run_id, i, label_text, ok, detail)
+
+        GLib.idle_add(self._finish_diag, run_id, all_ok, server_ok)
+
+    def _set_diag_running(self, run_id: int, idx: int, label_text: str) -> bool:
+        if run_id != self._diag_run_id:
+            return False
+        self.diag_rows[idx].set_markup(
+            f'<span foreground="#ff9f1a">◐</span>  <b>{label_text}</b>  <span foreground="#ff9f1a">testando...</span>'
+        )
+        return False
+
+    def _set_diag_result(self, run_id: int, idx: int, label_text: str, ok: bool, detail: str) -> bool:
+        if run_id != self._diag_run_id:
+            return False
+        safe_detail = GLib.markup_escape_text(detail)
+        if ok:
+            self.diag_rows[idx].set_markup(
+                f'<span foreground="#2ecc71" weight="bold">✔</span>  <b>{label_text}</b>  <span foreground="#2ecc71">{safe_detail}</span>'
+            )
+        else:
+            self.diag_rows[idx].set_markup(
+                f'<span foreground="#e74c3c" weight="bold">✖</span>  <b>{label_text}</b>  <span foreground="#e74c3c">{safe_detail}</span>'
+            )
+        return False
+
+    def _finish_diag(self, run_id: int, all_ok: bool, server_ok: bool) -> bool:
+        if run_id != self._diag_run_id:
+            return False
+        self.btn_diag_back.set_sensitive(True)
+        self.btn_diag_retry.set_sensitive(True)
+        self.btn_diag_next.set_sensitive(True)
+
+        if all_ok:
+            self._countdown = 3
+            self.diag_summary.set_markup(
+                '<span foreground="#2ecc71" weight="bold">✔ Todos os testes passaram! Iniciando instalador em 3s...</span>'
+            )
+            self._auto_timer = GLib.timeout_add_seconds(1, self._tick_continue)
+        elif server_ok:
+            self.btn_diag_next.set_label("Continuar instalação")
+            self.diag_summary.set_markup(
+                '<span foreground="#ff9f1a" weight="bold">⚠ Servidor ViaUnix acessível, mas algum ping externo falhou.</span>'
+            )
+        else:
+            self.btn_diag_next.set_label("Continuar mesmo assim")
+            self.diag_summary.set_markup(
+                '<span foreground="#e74c3c" weight="bold">✖ Sem comunicação com o servidor. Verifique o cabo/Wi-Fi e tente novamente.</span>'
+            )
+        return False
+
+    def _tick_continue(self) -> bool:
+        self._countdown -= 1
+        if self._countdown <= 0:
+            self._auto_timer = None
+            self._on_diag_continue(None)
+            return False
+        self.diag_summary.set_markup(
+            f'<span foreground="#2ecc71" weight="bold">✔ Todos os testes passaram! Iniciando instalador em {self._countdown}s...</span>'
+        )
+        return True
+
+    def _on_diag_back(self, _w) -> None:
+        self._cancel_timer()
+        self._diag_run_id += 1
+        self.stack.set_visible_child_name("mode")
+
+    def _on_diag_continue(self, _w) -> None:
+        self._cancel_timer()
+        logging.info("Diagnostico concluido, seguindo para o Calamares.")
+        self.exit_code = 0
+        self.close()
+
+
+def main() -> int:
+    try:
+        win = InstallerNetworkWizard()
+        win.show_all()
+        Gtk.main()
+        return win.exit_code
+    except Exception as exc:
+        logging.exception("Erro fatal no assistente de rede: %s", exc)
+        # Fallback: nao travar a instalacao caso ocorra erro inesperado de interface
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
