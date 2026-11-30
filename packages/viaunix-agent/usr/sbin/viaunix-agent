@@ -381,6 +381,17 @@ def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
 
     disp = env.get("DISPLAY", ":0")
     xauth = env.get("XAUTHORITY", "")
+    if env.get("WAYLAND_DISPLAY") or "Xwaylandauth" in xauth:
+        post_json(
+            respond_url,
+            {
+                "approved": False,
+                "station_user": user,
+                "detail": "estacao em sessao Wayland: reinicie a estacao (ou encerre a sessao) para entrar em X11",
+            },
+            hdr,
+        )
+        return
     vnc_args = [
         "/usr/bin/x11vnc",
         "-localhost",

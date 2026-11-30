@@ -5,6 +5,13 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.6] - 2026-11-30
+
+### Corrigido
+- `viaunix-remote` 3.0.1: adicionado `gdm3` em `Depends` (garante que `postinst` execute **após** o `gdm3` na montagem da ISO) e criação/patch garantido de `/etc/gdm3/daemon.conf` com `WaylandEnable=false`, evitando que estações recém-instaladas subam em Wayland/Xwayland (onde `x11vnc` falha com `X_GetImage`). Atualizável via APT (requer 1 reinício da estação para trocar de Wayland para X11).
+- `viaunix-agent` 1.2.4: detecta sessão Wayland/Xwayland antes de iniciar o `x11vnc` e informa mensagem clara no log do Manager.
+- Release `v1.2.6` (`VERSION`, `viaunix-release` 1.2.6, `os-release`, `issue`, `branding.desc`).
+
 ## [1.2.5] - 2026-11-30
 
 ### Corrigido

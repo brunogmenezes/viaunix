@@ -13,6 +13,10 @@ if [ "$1" = configure ]; then
     fi
 
     # 2. Mantem X11 no GDM para captura de tela limpa pelo x11vnc
+    mkdir -p /etc/gdm3
+    if [ ! -f /etc/gdm3/daemon.conf ]; then
+        printf '[daemon]\nWaylandEnable=false\n' > /etc/gdm3/daemon.conf
+    fi
     for f in /etc/gdm3/daemon.conf /etc/gdm3/custom.conf; do
         if [ -f "$f" ]; then
             if grep -qE "^[#[:space:]]*WaylandEnable=" "$f"; then

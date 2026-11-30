@@ -1,10 +1,10 @@
 Package: viaunix-remote
-Version: 3.0.0
+Version: 3.0.1
 Architecture: all
 Maintainer: brunogmenezes <brunogmenezes@hotmail.com>
 Section: admin
 Priority: optional
-Depends: x11vnc, systemd
+Depends: x11vnc, systemd, gdm3
 Description: Suporte a tela remota nativa (noVNC) do ViaUnix Manager
  Instala o x11vnc (usado apenas em 127.0.0.1 sob demanda apos autorizacao do
  colaborador), garante sessao X11 no GDM (WaylandEnable=false) e remove os
