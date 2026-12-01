@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""ViaUnix - Barra flutuante exibida na estacao durante acesso remoto ativo.
+
+Mostra claramente ao colaborador que o terminal esta sendo acessado remotamente,
+quem e o operador de TI, o tempo decorrido e oferece botao para encerrar a sessao.
+Retorna codigo 42 quando o colaborador clica explicitamente em "Encerrar".
+"""
+
+import signal
+import sys
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+EXIT_USER_STOP = 42
+
+CSS = b"""
+window.viaunix-banner {
+    background-color: rgba(10, 21, 38, 0.96);
+    border: 2px solid #ff9f1a;
+    border-radius: 10px;
+}
+label.dot-on {
+    color: #ef4444;
+    font-size: 14px;
+    font-weight: bold;
+}
+label.dot-dim {
+    color: #7f1d1d;
+    font-size: 14px;
+    font-weight: bold;
+}
+label.banner-text {
+    color: #eef4ff;
+    font-size: 13px;
+}
+label.banner-timer {
+    color: #ff9f1a;
+    font-size: 12px;
+    font-weight: bold;
+    font-family: monospace;
+    background-color: rgba(255, 159, 26, 0.14);
+    border: 1px solid rgba(255, 159, 26, 0.35);
+    border-radius: 6px;
+    padding: 2px 7px;
+}
+button.banner-stop {
+    background-image: none;
+    background-color: #dc2626;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: bold;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 11px;
+}
+button.banner-stop:hover {
+    background-color: #ef4444;
+}
+"""
+
+
+class RemoteBanner(Gtk.Window):
+    def __init__(self, operator: str, reason: str) -> None:
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.user_stopped = False
+        self.elapsed = 0
+        self.dot_bright = True
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            Gtk.StyleContext.add_provider_for_screen(
+                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
+        self.set_title("Acesso Remoto Ativo — ViaUnix")
+        self.get_style_context().add_class("viaunix-banner")
+        self.set_decorated(False)
+        self.set_resizable(False)
+        self.set_keep_above(True)
+        self.set_skip_taskbar_hint(True)
+        self.set_skip_pager_hint(True)
+        self.set_accept_focus(False)
+        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+        self.stick()
+        self.set_border_width(8)
+
+        # Permite arrastar a barra caso cubra alguma aba/botao no topo
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.connect("button-press-event", self.on_drag)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        self.add(box)
+
+        self.dot_lbl = Gtk.Label(label="●")
+        self.dot_lbl.get_style_context().add_class("dot-on")
+        box.pack_start(self.dot_lbl, False, False, 0)
+
+        op_esc = GLib.markup_escape_text(operator)
+        info_lbl = Gtk.Label()
+        info_lbl.get_style_context().add_class("banner-text")
+        info_lbl.set_markup(
+            f"<b>Acesso remoto ativo neste terminal</b>  ·  Usuário: <b><span foreground='#ff9f1a'>{op_esc}</span></b>"
+        )
+        if reason:
+            info_lbl.set_tooltip_text(f"Motivo informado: {reason}\nArraste a barra para mover de lugar.")
+        else:
+            info_lbl.set_tooltip_text("Arraste a barra para mover de lugar.")
+        box.pack_start(info_lbl, False, False, 0)
+
+        self.timer_lbl = Gtk.Label(label="00:00")
+        self.timer_lbl.get_style_context().add_class("banner-timer")
+        box.pack_start(self.timer_lbl, False, False, 2)
+
+        btn_stop = Gtk.Button(label="Encerrar")
+        btn_stop.get_style_context().add_class("banner-stop")
+        btn_stop.set_can_focus(False)
+        btn_stop.set_tooltip_text("Encerrar imediatamente o acesso remoto")
+        btn_stop.connect("clicked", self.on_stop)
+        box.pack_end(btn_stop, False, False, 0)
+
+        self.connect("destroy", Gtk.main_quit)
+        self.connect("realize", self.position_top_center)
+        GLib.timeout_add_seconds(1, self.on_tick)
+
+    def position_top_center(self, _widget=None) -> None:
+        display = Gdk.Display.get_default()
+        if display is None:
+            return
+        mon = display.get_primary_monitor() or display.get_monitor(0)
+        if mon is None:
+            return
+        geo = mon.get_geometry()
+        _, nat = self.get_preferred_size()
+        w = max(nat.width, 460)
+        x = geo.x + max(0, (geo.width - w) // 2)
+        y = geo.y + 34  # logo abaixo da barra superior do GNOME
+        self.move(x, y)
+
+    def on_drag(self, _widget, event) -> bool:
+        if event.button == 1:
+            self.begin_move_drag(event.button, int(event.x_root), int(event.y_root), event.time)
+            return True
+        return False
+
+    def on_tick(self) -> bool:
+        self.elapsed += 1
+        mins, secs = divmod(self.elapsed, 60)
+        hrs, mins = divmod(mins, 60)
+        if hrs:
+            self.timer_lbl.set_text(f"{hrs:02d}:{mins:02d}:{secs:02d}")
+        else:
+            self.timer_lbl.set_text(f"{mins:02d}:{secs:02d}")
+
+        self.dot_bright = not self.dot_bright
+        ctx = self.dot_lbl.get_style_context()
+        ctx.remove_class("dot-on" if not self.dot_bright else "dot-dim")
+        ctx.add_class("dot-on" if self.dot_bright else "dot-dim")
+        return True
+
+    def on_stop(self, _btn) -> None:
+        self.user_stopped = True
+        self.close()
+
+
+def main() -> int:
+    operator = sys.argv[1] if len(sys.argv) > 1 else "Suporte TI"
+    reason = sys.argv[2] if len(sys.argv) > 2 else ""
+    win = RemoteBanner(operator, reason)
+
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (win.close(), False)[1])
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (win.close(), False)[1])
+
+    win.show_all()
+    win.position_top_center()
+    Gtk.main()
+    return EXIT_USER_STOP if win.user_stopped else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

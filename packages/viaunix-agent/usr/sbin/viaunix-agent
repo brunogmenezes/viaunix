@@ -8,6 +8,7 @@ import pwd
 import re
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -334,6 +335,39 @@ def find_graphical_session() -> tuple[str, int, dict]:
     return "", -1, {}
 
 
+def get_monitors(user: str, env: dict, run_as_user: bool = True) -> list[dict]:
+    """Detecta monitores ativos e suas geometrias (x, y, w, h) via xrandr."""
+    if not shutil.which("xrandr"):
+        return []
+    try:
+        env_args = [f"{k}={v}" for k, v in env.items()]
+        if run_as_user and user:
+            cmd = ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env"] + env_args + ["/usr/bin/xrandr", "--query"]
+            out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, text=True, timeout=4)
+        else:
+            q_env = dict(os.environ)
+            q_env.update(env)
+            out = subprocess.check_output(["/usr/bin/xrandr", "--query"], stderr=subprocess.DEVNULL, text=True, timeout=4, env=q_env)
+    except Exception:
+        return []
+
+    monitors = []
+    for line in out.splitlines():
+        m = re.match(r"^(\S+)\s+connected\s+(primary\s+)?(\d+)x(\d+)\+(\d+)\+(\d+)\b", line)
+        if not m:
+            continue
+        monitors.append({
+            "name": m.group(1),
+            "primary": bool(m.group(2)),
+            "w": int(m.group(3)),
+            "h": int(m.group(4)),
+            "x": int(m.group(5)),
+            "y": int(m.group(6)),
+        })
+    monitors.sort(key=lambda item: (item["x"], item["y"]))
+    return monitors
+
+
 def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
     sid = rreq["session_id"]
     operator = rreq.get("operator", "Suporte TI")
@@ -420,11 +454,11 @@ def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
             pass
     if run_as_user:
         vnc_cmd = ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env"] + env_args + vnc_args
-        vnc_proc = subprocess.Popen(vnc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        vnc_proc = subprocess.Popen(vnc_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, start_new_session=True)
     else:
         vnc_env = dict(os.environ)
         vnc_env.update(env)
-        vnc_proc = subprocess.Popen(vnc_args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=vnc_env)
+        vnc_proc = subprocess.Popen(vnc_args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=vnc_env, start_new_session=True)
 
     # Aguarda x11vnc abrir a porta local (ate 5s)
     ready = False
@@ -448,23 +482,64 @@ def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
         post_json(respond_url, {"approved": False, "station_user": user, "detail": f"x11vnc falhou ({ctx_info}): {err_v[-120:]}"}, hdr)
         return
 
+    monitors = get_monitors(user, env, run_as_user=run_as_user)
     post_json(
         respond_url,
-        {"approved": True, "station_user": user, "rustdesk_id": "", "otp": otp, "detail": "autorizado pelo usuario (noVNC)"},
+        {
+            "approved": True,
+            "station_user": user,
+            "rustdesk_id": "",
+            "otp": otp,
+            "detail": "autorizado pelo usuario (noVNC)",
+            "monitors": monitors,
+        },
         hdr,
     )
 
     ws_base = cfg["BASE_URL"].replace("https://", "wss://", 1).replace("http://", "ws://", 1)
     ws_url = f"{ws_base}/ws/vnc/agent/{sid}"
+
+    # Exibe barra persistente no topo da tela do colaborador mostrando quem esta acessando
+    banner_proc = None
+    if os.path.isfile("/usr/libexec/viaunix-remote-banner"):
+        try:
+            banner_cmd = [
+                "/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env",
+            ] + env_args + ["/usr/libexec/viaunix-remote-banner", operator, reason]
+            banner_proc = subprocess.Popen(
+                banner_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True
+            )
+        except Exception:
+            banner_proc = None
+
+    tunnel_proc = None
     try:
-        subprocess.run(["/usr/libexec/viaunix-vnc-tunnel", ws_url, token, str(vnc_port)], timeout=14400)
+        tunnel_proc = subprocess.Popen(
+            ["/usr/libexec/viaunix-vnc-tunnel", ws_url, token, str(vnc_port)],
+            start_new_session=True,
+        )
+        deadline = time.monotonic() + 14400
+        while time.monotonic() < deadline:
+            if tunnel_proc.poll() is not None:
+                break
+            # Codigo 42 = colaborador clicou em "Encerrar" na barra da estacao
+            if banner_proc is not None and banner_proc.poll() == 42:
+                break
+            time.sleep(0.3)
     finally:
-        if vnc_proc.poll() is None:
-            vnc_proc.terminate()
-            try:
-                vnc_proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                vnc_proc.kill()
+        for proc in (tunnel_proc, banner_proc, vnc_proc):
+            if proc is not None and proc.poll() is None:
+                try:
+                    os.killpg(proc.pid, signal.SIGTERM)
+                except OSError:
+                    proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                    except OSError:
+                        proc.kill()
 
 
 def run_command(cfg: dict, token: str, cmd: dict) -> None:

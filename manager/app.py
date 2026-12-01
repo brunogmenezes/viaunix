@@ -228,6 +228,7 @@ def init_db() -> None:
                     responded_at TIMESTAMPTZ,
                     ended_at TIMESTAMPTZ
                 );
+                ALTER TABLE remote_sessions ADD COLUMN IF NOT EXISTS monitors_json TEXT NOT NULL DEFAULT '[]';
 
                 CREATE TABLE IF NOT EXISTS audit_log (
                     id SERIAL PRIMARY KEY,
@@ -348,6 +349,7 @@ class RemoteRespondBody(BaseModel):
     rustdesk_id: str = ""
     otp: str = ""
     detail: str = ""
+    monitors: Optional[list[dict]] = None
 
 
 class MachineUpdateBody(BaseModel):
@@ -601,12 +603,31 @@ def agent_remote_respond(session_id: int, body: RemoteRespondBody, request: Requ
             if not rs:
                 raise HTTPException(status_code=404, detail="session_not_found")
 
+            clean_monitors = []
+            for mon in (body.monitors or [])[:8]:
+                if not isinstance(mon, dict):
+                    continue
+                try:
+                    w, h = int(mon.get("w", 0)), int(mon.get("h", 0))
+                    x, y = int(mon.get("x", 0)), int(mon.get("y", 0))
+                    if w > 0 and h > 0:
+                        clean_monitors.append({
+                            "name": str(mon.get("name", ""))[:32],
+                            "x": x,
+                            "y": y,
+                            "w": w,
+                            "h": h,
+                            "primary": bool(mon.get("primary", False)),
+                        })
+                except (TypeError, ValueError):
+                    continue
+
             new_status = "approved" if body.approved else "denied"
             cur.execute(
                 """
                 UPDATE remote_sessions
                 SET status=%s, station_user=%s, rustdesk_id=COALESCE(NULLIF(%s,''), rustdesk_id),
-                    otp_enc=%s, responded_at=NOW()
+                    otp_enc=%s, monitors_json=%s, responded_at=NOW()
                 WHERE id=%s
                 """,
                 (
@@ -614,6 +635,7 @@ def agent_remote_respond(session_id: int, body: RemoteRespondBody, request: Requ
                     body.station_user[:64],
                     body.rustdesk_id[:64],
                     encrypt_secret(body.otp) if body.approved and body.otp else "",
+                    json.dumps(clean_monitors),
                     session_id,
                 ),
             )
@@ -846,7 +868,7 @@ def get_remote_session(session_id: int, admin: str = Depends(require_admin)):
             cur.execute(
                 """
                 SELECT id, machine_id, hostname, operator, station_user, reason, status,
-                       rustdesk_id, otp_enc, requested_at, responded_at, ended_at
+                       rustdesk_id, otp_enc, monitors_json, requested_at, responded_at, ended_at
                 FROM remote_sessions WHERE id=%s
                 """,
                 (session_id,),
@@ -856,6 +878,12 @@ def get_remote_session(session_id: int, admin: str = Depends(require_admin)):
                 raise HTTPException(status_code=404, detail="Sessao nao encontrada")
 
     otp = decrypt_secret(rs["otp_enc"]) if rs["status"] == "approved" and rs["otp_enc"] else ""
+    try:
+        monitors = json.loads(rs["monitors_json"] or "[]")
+        if not isinstance(monitors, list):
+            monitors = []
+    except ValueError:
+        monitors = []
     return {
         "id": rs["id"],
         "machine_id": rs["machine_id"],
@@ -866,6 +894,7 @@ def get_remote_session(session_id: int, admin: str = Depends(require_admin)):
         "status": rs["status"],
         "rustdesk_id": rs["rustdesk_id"],
         "otp": otp,
+        "monitors": monitors,
         "requested_at": rs["requested_at"].isoformat() if rs["requested_at"] else None,
         "responded_at": rs["responded_at"].isoformat() if rs["responded_at"] else None,
         "ended_at": rs["ended_at"].isoformat() if rs["ended_at"] else None,

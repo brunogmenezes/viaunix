@@ -5,33 +5,138 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tela Remota — ViaUnix Manager</title>
 <style>
-  * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
-  html, body { margin: 0; padding: 0; height: 100%; background: #050c18; color: #eef4ff; overflow: hidden; display: flex; flex-direction: column; }
-  .bar {
-    background: rgba(10, 21, 38, 0.96);
-    border-bottom: 1px solid rgba(148, 180, 226, 0.18);
-    padding: 9px 18px;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0;
+  :root {
+    --bg: #050c18;
+    --bar: rgba(10, 21, 38, 0.96);
+    --surface: #0f1f38;
+    --border: rgba(148, 180, 226, 0.2);
+    --text: #eef4ff;
+    --muted: #849ec6;
+    --accent: #ff9f1a;
+    --ok: #22c55e;
+    --err: #ef4444;
+    --blue: #38bdf8;
   }
-  .info { display: flex; align-items: center; gap: 10px; font-size: 13px; min-width: 0; }
+  * { box-sizing: border-box; font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .bar {
+    background: var(--bar);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-shrink: 0; flex-wrap: wrap; z-index: 30;
+  }
+  .info { display: flex; align-items: center; gap: 9px; font-size: 13px; min-width: 0; }
   .brand-pill {
-    display: inline-flex; align-items: center; gap: 6px;
-    padding: 3px 9px; border-radius: 7px; font-size: 11px; font-weight: 800;
-    background: linear-gradient(135deg, #ff9f1a, #f59e0b); color: #06101f;
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 7px; font-size: 11px; font-weight: 800;
+    background: linear-gradient(135deg, #ff9f1a, #f59e0b); color: #06101f; flex-shrink: 0;
   }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: #eab308; flex-shrink: 0; }
-  .dot.ok { background: #22c55e; box-shadow: 0 0 10px rgba(34, 197, 94, 0.8); }
-  .dot.err { background: #ef4444; }
-  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
-  button {
-    cursor: pointer; border: 1px solid rgba(148, 180, 226, 0.22); border-radius: 8px; padding: 6px 12px;
-    font-weight: 600; font-size: 12px; background: rgba(255, 255, 255, 0.05); color: #eef4ff;
-    transition: filter .15s, background .15s;
+  .dot.ok { background: var(--ok); box-shadow: 0 0 10px rgba(34, 197, 94, 0.8); }
+  .dot.err { background: var(--err); }
+
+  /* Seletor de monitores */
+  .monitor-group {
+    display: inline-flex; align-items: center; gap: 3px;
+    background: #06101f; border: 1px solid var(--border);
+    padding: 3px; border-radius: 9px;
   }
-  button:hover { background: rgba(255, 255, 255, 0.11); }
-  button.danger { background: linear-gradient(135deg, #ef4444, #dc2626); border-color: transparent; color: #fff; }
-  button.danger:hover { filter: brightness(1.1); }
-  #screen { flex: 1; width: 100%; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .monitor-group.hidden { display: none; }
+  .mon-btn {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: background 0.14s, color 0.14s;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .mon-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+  .mon-btn.active { background: var(--accent); color: #06101f; font-weight: 700; }
+
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button.ctrl {
+    cursor: pointer; border: 1px solid var(--border); border-radius: 8px; padding: 6px 11px;
+    font-weight: 600; font-size: 12px; background: rgba(255, 255, 255, 0.05); color: var(--text);
+    transition: filter 0.15s, background 0.15s, border-color 0.15s;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; position: relative;
+  }
+  button.ctrl:hover { background: rgba(255, 255, 255, 0.12); }
+  button.ctrl.active { border-color: var(--accent); color: var(--accent); background: rgba(255, 159, 26, 0.12); }
+  button.ctrl.ok { background: linear-gradient(135deg, #22c55e, #16a34a); border-color: transparent; color: #04130a; font-weight: 700; }
+  button.ctrl.accent { background: linear-gradient(135deg, #ff9f1a, #f59e0b); border-color: transparent; color: #06101f; font-weight: 700; }
+  button.ctrl.danger { background: linear-gradient(135deg, #ef4444, #dc2626); border-color: transparent; color: #fff; }
+  button.ctrl.danger:hover, button.ctrl.ok:hover, button.ctrl.accent:hover { filter: brightness(1.1); }
+  button.ctrl svg { width: 14px; height: 14px; flex-shrink: 0; }
+
+  .clip-badge {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    display: none;
+  }
+  .clip-badge.show { display: inline-block; }
+
+  /* Viewport + CropBox para isolamento perfeito de 1 monitor por vez */
+  #viewport {
+    flex: 1; width: 100%; background: #000; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden; min-height: 0;
+  }
+  #viewport.unscaled {
+    overflow: auto; align-items: flex-start; justify-content: flex-start;
+  }
+  #cropBox {
+    position: relative; overflow: hidden; flex-shrink: 0; background: #000;
+  }
+  #screen {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  }
+
+  /* Painel flutuante da Área de Transferência */
+  .clip-panel {
+    position: fixed; top: 54px; right: 16px; width: 410px; max-width: calc(100vw - 32px);
+    background: linear-gradient(180deg, #10213d 0%, #0a1629 100%);
+    border: 1px solid rgba(148, 180, 226, 0.3);
+    border-radius: 13px; padding: 16px; z-index: 60;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+  }
+  .clip-panel.hidden { display: none; }
+  .clip-head {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+  }
+  .clip-head strong { font-size: 14px; }
+  .clip-close {
+    background: transparent; border: 0; color: var(--muted); font-size: 18px;
+    cursor: pointer; padding: 2px 6px; border-radius: 6px;
+  }
+  .clip-close:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+  .clip-panel textarea {
+    width: 100%; min-height: 104px; resize: vertical; padding: 10px 11px;
+    border-radius: 9px; border: 1px solid var(--border); background: #050c18;
+    color: var(--text); font-size: 13px; line-height: 1.45;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+  .clip-panel textarea:focus { outline: none; border-color: var(--accent); }
+  .clip-actions {
+    display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
+  }
+  .clip-hint {
+    font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.45;
+  }
+
+  /* Toast */
+  #toast {
+    position: fixed; bottom: 18px; right: 18px; z-index: 80;
+    background: rgba(15, 31, 56, 0.96); border: 1px solid var(--border);
+    border-left: 4px solid var(--ok); color: var(--text);
+    padding: 10px 14px; border-radius: 10px; font-size: 12.5px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    opacity: 0; transform: translateY(8px); pointer-events: none;
+    transition: opacity 0.18s, transform 0.18s;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+  #toast.warn { border-left-color: var(--accent); }
+  #toast.err { border-left-color: var(--err); }
 </style>
 </head>
 <body>
@@ -40,16 +145,53 @@
     <span class="brand-pill">ViaUnix</span>
     <span class="dot" id="dot"></span>
     <strong id="title">Conectando...</strong>
-    <span id="status" style="color:#849ec6">Iniciando túnel seguro...</span>
+    <span id="status" style="color:var(--muted)">Iniciando túnel seguro...</span>
   </div>
+
+  <div id="monitorBar" class="monitor-group hidden" title="Alternar monitor (Alt+1, Alt+2, Alt+0 para todos)"></div>
+
   <div class="btns">
-    <button onclick="toggleScale()" id="btnScale">Ajustar tela: ON</button>
-    <button onclick="sendCAD()">Ctrl+Alt+Del</button>
-    <button onclick="toggleFull()">Tela cheia</button>
-    <button class="danger" onclick="endSession()">Encerrar Sessão</button>
+    <button class="ctrl" onclick="quickPasteFromLocal()" title="Ler seu Ctrl+C local e enviar para o PC remoto">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+      Colar do meu PC
+    </button>
+    <button class="ctrl" id="btnClip" onclick="toggleClipPanel()" title="Abrir painel de área de transferência (enviar, colar, digitar ou copiar do remoto)">
+      Área de transf.
+      <span class="clip-badge" id="clipBadge"></span>
+    </button>
+    <button class="ctrl" onclick="toggleScale()" id="btnScale">Ajustar: ON</button>
+    <button class="ctrl" onclick="sendCAD()">Ctrl+Alt+Del</button>
+    <button class="ctrl" onclick="toggleFull()">Tela cheia</button>
+    <button class="ctrl danger" onclick="endSession()">Encerrar</button>
   </div>
 </div>
-<div id="screen"></div>
+
+<div id="clipPanel" class="clip-panel hidden">
+  <div class="clip-head">
+    <strong>Área de Transferência (PC local ↔ Remoto)</strong>
+    <button class="clip-close" onclick="toggleClipPanel(false)" aria-label="Fechar">×</button>
+  </div>
+  <textarea id="clipText" placeholder="Cole aqui (Ctrl+V) o texto que deseja enviar para a estação remota, ou clique em 'Ler do meu PC'..."></textarea>
+  <div class="clip-actions">
+    <button class="ctrl" onclick="pullFromLocalToBox()">Ler do meu PC</button>
+    <button class="ctrl accent" onclick="sendAndPaste(false)">Enviar e Colar (Ctrl+V)</button>
+    <button class="ctrl" onclick="sendAndPaste(true)" title="Para colar dentro de terminais Linux">Terminal (Ctrl+Shift+V)</button>
+    <button class="ctrl" onclick="sendClipboardOnly()">Só enviar</button>
+    <button class="ctrl" onclick="typeTextRemote()" title="Digita o texto tecla por tecla (útil para senhas e campos sem Ctrl+V)">Digitar</button>
+    <button class="ctrl" onclick="copyBoxToLocal()">Copiar p/ meu PC</button>
+  </div>
+  <div class="clip-hint">
+    Ao clicar na tela remota, seu <strong>Ctrl+C</strong> local sincroniza automaticamente (quando permitido pelo navegador). O que for copiado no PC remoto também aparece nesta caixa.
+  </div>
+</div>
+
+<div id="viewport">
+  <div id="cropBox">
+    <div id="screen"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
 
 <script type="module">
 import RFB from '/novnc/core/rfb.js';
@@ -59,24 +201,344 @@ const sid = params.get('session');
 const dot = document.getElementById('dot');
 const titleEl = document.getElementById('title');
 const statusEl = document.getElementById('status');
+const viewportEl = document.getElementById('viewport');
+const cropBoxEl = document.getElementById('cropBox');
+const screenEl = document.getElementById('screen');
+const monitorBarEl = document.getElementById('monitorBar');
+const clipPanelEl = document.getElementById('clipPanel');
+const clipTextEl = document.getElementById('clipText');
+const clipBadgeEl = document.getElementById('clipBadge');
+const btnClipEl = document.getElementById('btnClip');
+const toastEl = document.getElementById('toast');
+
 let rfb = null;
 let scaleOn = true;
+let sessionMonitors = [];   // Geometrias vindas do xrandr (viaunix-agent)
+let monitors = [];          // Lista efetiva (xrandr ou fallback ultra-wide)
+let selectedMonitor = 0;    // Índice numérico do monitor ativo ou 'all'
+let fbW = 0;
+let fbH = 0;
+let lastSentClip = '';
+let toastTimer = null;
+let canvasObserver = null;
 
 function setStatus(cls, text) {
   dot.className = 'dot ' + cls;
   statusEl.textContent = text;
 }
 
+function showToast(msg, kind = 'ok') {
+  toastEl.textContent = msg;
+  toastEl.className = 'show ' + kind;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.className = ''; }, 3200);
+}
+
+/* --- Multi-monitor: detecção + recorte pixel-exato sem reconectar --- */
+function detectMonitors() {
+  if (!fbW || !fbH) return;
+
+  const valid = (sessionMonitors || []).filter(m => m && m.w > 0 && m.h > 0 && m.x < fbW && m.y < fbH);
+  if (valid.length >= 1) {
+    monitors = valid.map((m, idx) => ({
+      name: m.name || ('Monitor ' + (idx + 1)),
+      x: Math.max(0, Math.min(fbW - 1, m.x)),
+      y: Math.max(0, Math.min(fbH - 1, m.y)),
+      w: Math.min(m.w, fbW - Math.max(0, m.x)),
+      h: Math.min(m.h, fbH - Math.max(0, m.y)),
+      primary: Boolean(m.primary),
+    }));
+  } else if (fbW / fbH >= 2.5) {
+    // Fallback para estações com agente anterior: divide tela ultra-larga em 2 monitores
+    const half = Math.floor(fbW / 2);
+    monitors = [
+      { name: 'Monitor 1', x: 0, y: 0, w: half, h: fbH, primary: true },
+      { name: 'Monitor 2', x: half, y: 0, w: fbW - half, h: fbH, primary: false },
+    ];
+  } else {
+    monitors = [{ name: 'Monitor 1', x: 0, y: 0, w: fbW, h: fbH, primary: true }];
+  }
+
+  // Por padrão seleciona o monitor primário (ou Monitor 1) quando houver 2+ monitores
+  if (monitors.length > 1) {
+    const primIdx = monitors.findIndex(m => m.primary);
+    selectedMonitor = primIdx >= 0 ? primIdx : 0;
+  } else {
+    selectedMonitor = 'all';
+  }
+  renderMonitorBar();
+  applyViewportLayout();
+}
+
+function renderMonitorBar() {
+  if (monitors.length <= 1) {
+    monitorBarEl.classList.add('hidden');
+    monitorBarEl.innerHTML = '';
+    return;
+  }
+  monitorBarEl.classList.remove('hidden');
+  const btns = monitors.map((m, i) => {
+    const active = selectedMonitor === i ? 'active' : '';
+    const title = `${m.name} (${m.w}×${m.h})${m.primary ? ' · Principal' : ''} · Atalho Alt+${i + 1}`;
+    return `<button class="mon-btn ${active}" title="${title}" onclick="selectMonitor(${i})">Monitor ${i + 1}</button>`;
+  });
+  const allActive = selectedMonitor === 'all' ? 'active' : '';
+  btns.push(`<button class="mon-btn ${allActive}" title="Exibir todos os monitores lado a lado · Atalho Alt+0" onclick="selectMonitor('all')">Todos</button>`);
+  monitorBarEl.innerHTML = btns.join('');
+}
+
+window.selectMonitor = (idx) => {
+  selectedMonitor = idx;
+  renderMonitorBar();
+  applyViewportLayout();
+  if (rfb) rfb.focus();
+};
+
+function applyViewportLayout() {
+  if (!fbW || !fbH || !rfb) return;
+  const vpRect = viewportEl.getBoundingClientRect();
+  const vpW = Math.max(100, vpRect.width);
+  const vpH = Math.max(100, vpRect.height);
+
+  const region = (selectedMonitor === 'all' || !monitors[selectedMonitor])
+    ? { x: 0, y: 0, w: fbW, h: fbH }
+    : monitors[selectedMonitor];
+
+  if (scaleOn) {
+    viewportEl.classList.remove('unscaled');
+    const S = Math.min(vpW / region.w, vpH / region.h);
+    const cropW = Math.max(1, Math.round(region.w * S));
+    const cropH = Math.max(1, Math.round(region.h * S));
+    const screenW = Math.max(1, Math.round(fbW * S));
+    const screenH = Math.max(1, Math.round(fbH * S));
+
+    cropBoxEl.style.width = cropW + 'px';
+    cropBoxEl.style.height = cropH + 'px';
+    screenEl.style.width = screenW + 'px';
+    screenEl.style.height = screenH + 'px';
+    screenEl.style.left = (-Math.round(region.x * S)) + 'px';
+    screenEl.style.top = (-Math.round(region.y * S)) + 'px';
+
+    // Força noVNC a recalcular o fator interno de escala para manter cliques 100% precisos
+    rfb.scaleViewport = false;
+    rfb.scaleViewport = true;
+  } else {
+    viewportEl.classList.add('unscaled');
+    cropBoxEl.style.width = region.w + 'px';
+    cropBoxEl.style.height = region.h + 'px';
+    screenEl.style.width = fbW + 'px';
+    screenEl.style.height = fbH + 'px';
+    screenEl.style.left = (-region.x) + 'px';
+    screenEl.style.top = (-region.y) + 'px';
+    rfb.scaleViewport = false;
+  }
+}
+
+function watchCanvasSize() {
+  const check = () => {
+    const canvas = screenEl.querySelector('canvas');
+    if (canvas && canvas.width > 0 && canvas.height > 0) {
+      if (canvas.width !== fbW || canvas.height !== fbH) {
+        fbW = canvas.width;
+        fbH = canvas.height;
+        detectMonitors();
+      }
+      if (!canvasObserver) {
+        canvasObserver = new MutationObserver(() => {
+          if (canvas.width > 0 && canvas.height > 0 && (canvas.width !== fbW || canvas.height !== fbH)) {
+            fbW = canvas.width;
+            fbH = canvas.height;
+            detectMonitors();
+          }
+        });
+        canvasObserver.observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
+      }
+      return true;
+    }
+    return false;
+  };
+
+  if (!check()) {
+    let tries = 0;
+    const poll = setInterval(() => {
+      tries++;
+      if (check() || tries > 60) clearInterval(poll);
+    }, 100);
+  }
+}
+
+window.addEventListener('resize', () => applyViewportLayout());
+document.addEventListener('fullscreenchange', () => setTimeout(applyViewportLayout, 80));
+
+/* --- Área de Transferência bidirecional (PC local ↔ Remoto) --- */
+function pushTextToRemote(text, notify = false) {
+  if (!rfb) return false;
+  const clean = String(text ?? '').replace(/\r\n/g, '\n');
+  if (!clean) return false;
+  rfb.clipboardPasteFrom(clean);
+  lastSentClip = clean;
+  if (notify) showToast('Texto enviado para a área de transferência remota!');
+  return true;
+}
+
+async function syncLocalToRemote(silent = true) {
+  if (!rfb || !navigator.clipboard || !navigator.clipboard.readText) return false;
+  try {
+    const text = await navigator.clipboard.readText();
+    const clean = (text || '').replace(/\r\n/g, '\n');
+    if (!clean) {
+      if (!silent) showToast('Sua área de transferência local está vazia.', 'warn');
+      return false;
+    }
+    if (!silent || clean !== lastSentClip) {
+      rfb.clipboardPasteFrom(clean);
+      lastSentClip = clean;
+      clipTextEl.value = clean;
+      if (!silent) showToast('Ctrl+C local sincronizado! Use Ctrl+V na tela remota.');
+    }
+    return true;
+  } catch {
+    if (!silent) {
+      toggleClipPanel(true);
+      clipTextEl.focus();
+      showToast('Navegador bloqueou leitura automática. Cole na caixa (Ctrl+V) e clique em Enviar.', 'warn');
+    }
+    return false;
+  }
+}
+
+window.quickPasteFromLocal = async () => {
+  const ok = await syncLocalToRemote(false);
+  if (ok && rfb) rfb.focus();
+};
+
+window.toggleClipPanel = (force) => {
+  const open = (typeof force === 'boolean') ? force : clipPanelEl.classList.contains('hidden');
+  clipPanelEl.classList.toggle('hidden', !open);
+  btnClipEl.classList.toggle('active', open);
+  if (open) {
+    clipBadgeEl.classList.remove('show');
+    clipTextEl.focus();
+  } else if (rfb) {
+    rfb.focus();
+  }
+};
+
+window.pullFromLocalToBox = async () => {
+  const ok = await syncLocalToRemote(false);
+  if (ok) clipTextEl.focus();
+};
+
+window.sendClipboardOnly = () => {
+  if (!clipTextEl.value) { showToast('Digite ou cole algum texto primeiro.', 'warn'); return; }
+  pushTextToRemote(clipTextEl.value, true);
+  toggleClipPanel(false);
+};
+
+window.sendAndPaste = (terminalMode = false) => {
+  if (!clipTextEl.value) { showToast('Digite ou cole algum texto primeiro.', 'warn'); return; }
+  pushTextToRemote(clipTextEl.value, false);
+  toggleClipPanel(false);
+  if (!rfb) return;
+  rfb.focus();
+  setTimeout(() => {
+    rfb.sendKey(0xffe3, 'ControlLeft', true);
+    if (terminalMode) {
+      rfb.sendKey(0xffe1, 'ShiftLeft', true);
+      rfb.sendKey(0x0056, 'KeyV', true);
+      rfb.sendKey(0x0056, 'KeyV', false);
+      rfb.sendKey(0xffe1, 'ShiftLeft', false);
+    } else {
+      rfb.sendKey(0x0076, 'KeyV', true);
+      rfb.sendKey(0x0076, 'KeyV', false);
+    }
+    rfb.sendKey(0xffe3, 'ControlLeft', false);
+    showToast(terminalMode ? 'Colado no terminal (Ctrl+Shift+V)!' : 'Colado na tela remota (Ctrl+V)!');
+  }, 140);
+};
+
+window.typeTextRemote = () => {
+  const text = (clipTextEl.value || '').replace(/\r\n/g, '\n');
+  if (!text || !rfb) { showToast('Digite ou cole algum texto primeiro.', 'warn'); return; }
+  toggleClipPanel(false);
+  rfb.focus();
+  let i = 0;
+  const step = () => {
+    if (i >= text.length || !rfb) {
+      showToast('Texto digitado na estação remota!');
+      return;
+    }
+    const ch = text[i++];
+    if (ch === '\n') {
+      rfb.sendKey(0xff0d, 'Enter');
+    } else if (ch === '\t') {
+      rfb.sendKey(0xff09, 'Tab');
+    } else {
+      const cp = ch.codePointAt(0);
+      const keysym = cp <= 0xff ? cp : (0x01000000 | cp);
+      rfb.sendKey(keysym);
+    }
+    setTimeout(step, 18);
+  };
+  setTimeout(step, 100);
+};
+
+window.copyBoxToLocal = async () => {
+  if (!clipTextEl.value) { showToast('Nada para copiar.', 'warn'); return; }
+  try {
+    await navigator.clipboard.writeText(clipTextEl.value);
+    showToast('Copiado para a área de transferência do seu PC!');
+  } catch {
+    clipTextEl.select();
+    document.execCommand('copy');
+    showToast('Copiado para o seu PC!');
+  }
+};
+
+// Sincroniza automaticamente ao focar na janela ou clicar na tela remota
+window.addEventListener('focus', () => syncLocalToRemote(true));
+viewportEl.addEventListener('pointerdown', () => {
+  if (!clipPanelEl.classList.contains('hidden')) toggleClipPanel(false);
+  syncLocalToRemote(true);
+});
+
+// Atalhos rápidos: Alt+1..9 para monitores, Alt+0 para Todos, Esc fecha painel clipboard
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !clipPanelEl.classList.contains('hidden')) {
+    toggleClipPanel(false);
+    return;
+  }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && clipPanelEl.classList.contains('hidden') && monitors.length > 1) {
+    if (e.key === '0') {
+      e.preventDefault();
+      window.selectMonitor('all');
+    } else if (/^[1-9]$/.test(e.key)) {
+      const idx = Number(e.key) - 1;
+      if (idx < monitors.length) {
+        e.preventDefault();
+        window.selectMonitor(idx);
+      }
+    }
+  }
+}, true);
+
+/* --- Controles da barra --- */
 window.toggleScale = () => {
   scaleOn = !scaleOn;
-  if (rfb) rfb.scaleViewport = scaleOn;
-  document.getElementById('btnScale').textContent = 'Ajustar tela: ' + (scaleOn ? 'ON' : 'OFF');
+  document.getElementById('btnScale').textContent = 'Ajustar: ' + (scaleOn ? 'ON' : 'OFF');
+  applyViewportLayout();
+  if (rfb) rfb.focus();
 };
-window.sendCAD = () => { if (rfb) rfb.sendCtrlAltDel(); };
+
+window.sendCAD = () => {
+  if (rfb) { rfb.focus(); rfb.sendCtrlAltDel(); }
+};
+
 window.toggleFull = () => {
-  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
-  else document.exitFullscreen().catch(()=>{});
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
 };
+
 window.endSession = async () => {
   try { await fetch('/api/remote/' + sid + '/end', { method: 'POST', credentials: 'same-origin' }); } catch {}
   if (rfb) rfb.disconnect();
@@ -84,11 +546,13 @@ window.endSession = async () => {
   setTimeout(() => window.close(), 600);
 };
 
+/* --- Inicialização da sessão noVNC --- */
 async function start() {
   if (!sid) { setStatus('err', 'Sessão inválida.'); return; }
   const res = await fetch('/api/remote/' + sid, { credentials: 'same-origin' });
   if (!res.ok) { setStatus('err', 'Sessão não autorizada ou expirada.'); return; }
   const s = await res.json();
+  sessionMonitors = Array.isArray(s.monitors) ? s.monitors : [];
   titleEl.textContent = `${s.hostname} (${s.station_user || 'estação'}) — Sessão #${s.id}`;
   document.title = `Tela Remota — ${s.hostname}`;
 
@@ -101,18 +565,36 @@ async function start() {
   const wsUrl = `${proto}${window.location.host}/ws/vnc/viewer/${sid}`;
   setStatus('', 'Estabelecendo vídeo remoto...');
 
-  rfb = new RFB(document.getElementById('screen'), wsUrl, {
+  rfb = new RFB(screenEl, wsUrl, {
     credentials: { password: s.otp || '' },
   });
   rfb.scaleViewport = true;
   rfb.resizeSession = false;
 
-  rfb.addEventListener('connect', () => setStatus('ok', 'Conectado (auditado)'));
+  rfb.addEventListener('connect', () => {
+    setStatus('ok', 'Conectado (auditado)');
+    watchCanvasSize();
+    syncLocalToRemote(true);
+    rfb.focus();
+  });
+
   rfb.addEventListener('disconnect', (e) => {
     setStatus('err', e.detail.clean ? 'Sessão encerrada.' : 'Conexão perdida.');
   });
+
   rfb.addEventListener('credentialsrequired', () => {
     rfb.sendCredentials({ password: s.otp || '' });
+  });
+
+  rfb.addEventListener('clipboard', (e) => {
+    const txt = e.detail && typeof e.detail.text === 'string' ? e.detail.text : '';
+    if (!txt) return;
+    clipTextEl.value = txt;
+    lastSentClip = txt;
+    if (clipPanelEl.classList.contains('hidden')) clipBadgeEl.classList.add('show');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).catch(() => {});
+    }
   });
 }
 
