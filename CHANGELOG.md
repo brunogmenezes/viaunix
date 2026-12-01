@@ -5,6 +5,8 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.9] - 2026-12-01
+
 ### Adicionado
 - `viaunix-base` 1.0.9: inclui `viaradio-ramal` (ViaRádio Ramal 1.5.3 nativo Linux) como dependência padrão para instalação automática em todas as estações via `apt full-upgrade` (requer o `.deb` publicado no repositório APT `/srv/viaunix-repo`).
 

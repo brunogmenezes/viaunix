@@ -1,7 +1,7 @@
-PRETTY_NAME="ViaUnix 1.2.8 (base Debian 13)"
+PRETTY_NAME="ViaUnix 1.2.9 (base Debian 13)"
 NAME="ViaUnix"
-VERSION_ID="1.2.8"
-VERSION="1.2.8 (Trixie)"
+VERSION_ID="1.2.9"
+VERSION="1.2.9 (Trixie)"
 VERSION_CODENAME=trixie
 ID=viaunix
 ID_LIKE=debian
