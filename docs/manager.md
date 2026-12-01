@@ -22,11 +22,9 @@ O script:
 4. Configura o Nginx na porta **HTTPS `8443`** (`https://172.16.152.2:8443`) sem alterar os sites atuais.
 5. Exibe **uma única vez** a senha da conta `admin` local de emergência.
 
-## Adicionar mais administradores da TI
-Edite `/etc/viaunix/manager.conf`, adicione os usuários da API Júpiter em `ADMIN_USERS=Brunog,OutroAdmin` e reinicie:
-```sh
-systemctl restart viaunix-manager
-```
+## Adicionar mais operadores e gerenciar permissões
+Os usuários iniciais em `ADMIN_USERS` (`/etc/viaunix/manager.conf`) são importados automaticamente como administradores na tabela `portal_users`.
+A partir daí, basta abrir a aba **Usuários & Permissões** diretamente no painel web (`https://172.16.152.2:8443`) para liberar acesso a qualquer usuário da API Júpiter com perfis (**Administrador**, **Suporte TI**, **Visualizador** ou **Personalizado** com permissões granulares por recurso) — alterações e bloqueios entram em vigor imediatamente, sem precisar reiniciar o serviço.
 
 ## Ativar o agente nas VMs já instaladas
 ```sh

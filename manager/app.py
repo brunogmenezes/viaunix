@@ -239,7 +239,109 @@ def init_db() -> None:
                     details TEXT NOT NULL DEFAULT '',
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
+
+                CREATE TABLE IF NOT EXISTS portal_users (
+                    id SERIAL PRIMARY KEY,
+                    username TEXT UNIQUE NOT NULL,
+                    display_name TEXT NOT NULL DEFAULT '',
+                    role TEXT NOT NULL DEFAULT 'suporte',
+                    active BOOLEAN NOT NULL DEFAULT TRUE,
+                    can_remote BOOLEAN NOT NULL DEFAULT TRUE,
+                    can_vault BOOLEAN NOT NULL DEFAULT FALSE,
+                    can_commands BOOLEAN NOT NULL DEFAULT TRUE,
+                    can_shell BOOLEAN NOT NULL DEFAULT FALSE,
+                    can_edit_machines BOOLEAN NOT NULL DEFAULT TRUE,
+                    can_delete_machines BOOLEAN NOT NULL DEFAULT FALSE,
+                    can_audit BOOLEAN NOT NULL DEFAULT TRUE,
+                    can_manage_users BOOLEAN NOT NULL DEFAULT FALSE,
+                    created_by TEXT NOT NULL DEFAULT '',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
             """)
+            # Garante que os administradores iniciais de ADMIN_USERS existam na tabela portal_users
+            for raw_u in CFG.get("ADMIN_USERS", "").split(","):
+                u = raw_u.strip()
+                if not u:
+                    continue
+                cur.execute("SELECT 1 FROM portal_users WHERE LOWER(username)=LOWER(%s)", (u,))
+                if not cur.fetchone():
+                    cur.execute(
+                        """
+                        INSERT INTO portal_users (
+                            username, display_name, role, active,
+                            can_remote, can_vault, can_commands, can_shell,
+                            can_edit_machines, can_delete_machines, can_audit, can_manage_users,
+                            created_by
+                        ) VALUES (%s, %s, 'admin', TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, 'config')
+                        """,
+                        (u, u),
+                    )
+
+
+PERM_KEYS = (
+    "can_remote",
+    "can_vault",
+    "can_commands",
+    "can_shell",
+    "can_edit_machines",
+    "can_delete_machines",
+    "can_audit",
+    "can_manage_users",
+)
+
+ROLE_PRESETS = {
+    "admin": {k: True for k in PERM_KEYS},
+    "suporte": {
+        "can_remote": True,
+        "can_vault": False,
+        "can_commands": True,
+        "can_shell": False,
+        "can_edit_machines": True,
+        "can_delete_machines": False,
+        "can_audit": True,
+        "can_manage_users": False,
+    },
+    "visualizador": {
+        "can_remote": False,
+        "can_vault": False,
+        "can_commands": False,
+        "can_shell": False,
+        "can_edit_machines": False,
+        "can_delete_machines": False,
+        "can_audit": True,
+        "can_manage_users": False,
+    },
+}
+
+
+def resolve_portal_user(username: str) -> Optional[dict]:
+    if not username:
+        return None
+    if username == CFG["LOCAL_ADMIN_USER"]:
+        return {
+            "username": username,
+            "display_name": "Administrador Local",
+            "role": "admin",
+            "active": True,
+            "is_local_admin": True,
+            "perms": {k: True for k in PERM_KEYS},
+        }
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM portal_users WHERE LOWER(username)=LOWER(%s)", (username,))
+            row = cur.fetchone()
+    if not row or not row["active"]:
+        return None
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "display_name": row["display_name"] or row["username"],
+        "role": row["role"],
+        "active": bool(row["active"]),
+        "is_local_admin": False,
+        "perms": {k: bool(row[k]) for k in PERM_KEYS},
+    }
 
 
 def add_audit(cur, actor: str, action: str, target_hostname: str = "", ip: str = "", details: str = "") -> None:
@@ -263,11 +365,22 @@ def check_login_rate_limit(ip: str) -> None:
     LOGIN_ATTEMPTS[ip] = recent
 
 
-def require_admin(request: Request) -> str:
-    user = parse_session_cookie(request.cookies.get(COOKIE_NAME))
-    if not user:
+def require_user(request: Request) -> dict:
+    username = parse_session_cookie(request.cookies.get(COOKIE_NAME))
+    if not username:
         raise HTTPException(status_code=401, detail="Nao autenticado")
-    return user
+    u = resolve_portal_user(username)
+    if not u:
+        raise HTTPException(status_code=401, detail="Acesso desativado ou revogado")
+    return u
+
+
+def require_perm(*perms: str):
+    def _dep(user: dict = Depends(require_user)) -> dict:
+        if perms and not any(user["perms"].get(p) for p in perms):
+            raise HTTPException(status_code=403, detail="Sem permissao para executar esta acao")
+        return user
+    return _dep
 
 
 app = FastAPI(title="ViaUnix Manager", docs_url=None, redoc_url=None)
@@ -357,6 +470,35 @@ class MachineUpdateBody(BaseModel):
     notes: Optional[str] = None
 
 
+class PortalUserCreateBody(BaseModel):
+    username: str
+    display_name: str = ""
+    role: str = "suporte"
+    active: bool = True
+    can_remote: Optional[bool] = None
+    can_vault: Optional[bool] = None
+    can_commands: Optional[bool] = None
+    can_shell: Optional[bool] = None
+    can_edit_machines: Optional[bool] = None
+    can_delete_machines: Optional[bool] = None
+    can_audit: Optional[bool] = None
+    can_manage_users: Optional[bool] = None
+
+
+class PortalUserUpdateBody(BaseModel):
+    display_name: Optional[str] = None
+    role: Optional[str] = None
+    active: Optional[bool] = None
+    can_remote: Optional[bool] = None
+    can_vault: Optional[bool] = None
+    can_commands: Optional[bool] = None
+    can_shell: Optional[bool] = None
+    can_edit_machines: Optional[bool] = None
+    can_delete_machines: Optional[bool] = None
+    can_audit: Optional[bool] = None
+    can_manage_users: Optional[bool] = None
+
+
 ALLOWED_ACTIONS = {"reboot", "shutdown", "apt_upgrade", "lock_screen", "rotate_password", "shell"}
 
 
@@ -388,21 +530,24 @@ def login(body: LoginBody, request: Request, response: Response):
 
     ok = False
     method = ""
+    portal_u = None
     if user == CFG["LOCAL_ADMIN_USER"] and verify_scrypt_hash(pw, CFG["LOCAL_ADMIN_HASH"]):
         ok = True
         method = "local"
+        portal_u = resolve_portal_user(user)
     else:
-        allowed = {u.strip().lower() for u in CFG.get("ADMIN_USERS", "").split(",") if u.strip()}
-        if user.lower() in allowed and verify_jupiter_api(user, pw):
+        portal_u = resolve_portal_user(user)
+        if portal_u and portal_u["active"] and verify_jupiter_api(user, pw):
             ok = True
             method = "jupiter_api"
+            user = portal_u["username"]
 
     with db_conn() as conn:
         with conn.cursor() as cur:
             if not ok:
                 add_audit(cur, user, "login_failed", "", ip, "credenciais invalidas ou sem permissao")
-                raise HTTPException(status_code=401, detail="Usuario ou senha invalidos (ou sem permissao de TI)")
-            add_audit(cur, user, "login", "", ip, f"via {method}")
+                raise HTTPException(status_code=401, detail="Usuario ou senha invalidos (ou sem permissao no portal)")
+            add_audit(cur, user, "login", "", ip, f"via {method} ({portal_u['role'] if portal_u else 'admin'})")
 
     token = make_session_cookie(user)
     response.set_cookie(
@@ -413,7 +558,13 @@ def login(body: LoginBody, request: Request, response: Response):
         max_age=SESSION_TTL,
         path="/",
     )
-    return {"ok": True, "usuario": user}
+    return {
+        "ok": True,
+        "usuario": user,
+        "display_name": portal_u["display_name"] if portal_u else user,
+        "role": portal_u["role"] if portal_u else "admin",
+        "perms": portal_u["perms"] if portal_u else {k: True for k in PERM_KEYS},
+    }
 
 
 @app.post("/api/auth/logout")
@@ -423,8 +574,15 @@ def logout(response: Response):
 
 
 @app.get("/api/auth/me")
-def me(admin: str = Depends(require_admin)):
-    return {"usuario": admin, "rustdesk_server": CFG.get("RUSTDESK_SERVER", "172.16.152.2")}
+def me(user: dict = Depends(require_user)):
+    return {
+        "usuario": user["username"],
+        "display_name": user["display_name"],
+        "role": user["role"],
+        "is_local_admin": user["is_local_admin"],
+        "perms": user["perms"],
+        "rustdesk_server": CFG.get("RUSTDESK_SERVER", "172.16.152.2"),
+    }
 
 
 # --- Provisionamento ---
@@ -672,9 +830,9 @@ def agent_command_result(cmd_id: int, body: CommandResultBody, request: Request,
     return {"ok": True}
 
 
-# --- API do Painel Web (somente admin autenticado) ---
+# --- API do Painel Web (usuarios autorizados com permissoes RBAC) ---
 @app.get("/api/machines")
-def list_machines(admin: str = Depends(require_admin)):
+def list_machines(user: dict = Depends(require_user)):
     now = datetime.datetime.now(datetime.timezone.utc)
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -701,7 +859,7 @@ def list_machines(admin: str = Depends(require_admin)):
 
 
 @app.get("/api/machines/export.csv")
-def export_machines_csv(admin: str = Depends(require_admin)):
+def export_machines_csv(user: dict = Depends(require_user)):
     now = datetime.datetime.now(datetime.timezone.utc)
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -753,7 +911,8 @@ def export_machines_csv(admin: str = Depends(require_admin)):
 
 
 @app.patch("/api/machines/{machine_id}")
-def update_machine(machine_id: int, body: MachineUpdateBody, request: Request, admin: str = Depends(require_admin)):
+def update_machine(machine_id: int, body: MachineUpdateBody, request: Request, user: dict = Depends(require_perm("can_edit_machines"))):
+    admin = user["username"]
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SELECT id, hostname, display_name, notes FROM machines WHERE id=%s", (machine_id,))
@@ -779,7 +938,8 @@ def update_machine(machine_id: int, body: MachineUpdateBody, request: Request, a
 
 
 @app.delete("/api/machines/{machine_id}")
-async def delete_machine(machine_id: int, request: Request, admin: str = Depends(require_admin)):
+async def delete_machine(machine_id: int, request: Request, user: dict = Depends(require_perm("can_delete_machines"))):
+    admin = user["username"]
     active_sids: list[int] = []
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -814,7 +974,8 @@ async def delete_machine(machine_id: int, request: Request, admin: str = Depends
 
 
 @app.post("/api/machines/{machine_id}/reveal")
-def reveal_password(machine_id: int, request: Request, admin: str = Depends(require_admin)):
+def reveal_password(machine_id: int, request: Request, user: dict = Depends(require_perm("can_vault"))):
+    admin = user["username"]
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SELECT hostname, usuario, senha_enc, root_senha_enc FROM machines WHERE id=%s", (machine_id,))
@@ -831,7 +992,8 @@ def reveal_password(machine_id: int, request: Request, admin: str = Depends(requ
 
 
 @app.post("/api/machines/{machine_id}/remote/request")
-def request_remote_access(machine_id: int, body: RemoteRequestBody, request: Request, admin: str = Depends(require_admin)):
+def request_remote_access(machine_id: int, body: RemoteRequestBody, request: Request, user: dict = Depends(require_perm("can_remote"))):
+    admin = user["username"]
     reason = body.reason.strip()[:240]
     if not reason:
         raise HTTPException(status_code=400, detail="Informe o motivo do suporte remoto.")
@@ -862,7 +1024,7 @@ def request_remote_access(machine_id: int, body: RemoteRequestBody, request: Req
 
 
 @app.get("/api/remote/{session_id}")
-def get_remote_session(session_id: int, admin: str = Depends(require_admin)):
+def get_remote_session(session_id: int, user: dict = Depends(require_perm("can_remote"))):
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -902,7 +1064,8 @@ def get_remote_session(session_id: int, admin: str = Depends(require_admin)):
 
 
 @app.post("/api/remote/{session_id}/end")
-async def end_remote_session(session_id: int, request: Request, admin: str = Depends(require_admin)):
+async def end_remote_session(session_id: int, request: Request, user: dict = Depends(require_perm("can_remote"))):
+    admin = user["username"]
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SELECT id, machine_id, hostname, status FROM remote_sessions WHERE id=%s", (session_id,))
@@ -978,10 +1141,12 @@ async def ws_vnc_agent(websocket: WebSocket, session_id: int):
 
 @app.websocket("/ws/vnc/viewer/{session_id}")
 async def ws_vnc_viewer(websocket: WebSocket, session_id: int):
-    admin = parse_session_cookie(websocket.cookies.get(COOKIE_NAME))
-    if not admin:
+    username = parse_session_cookie(websocket.cookies.get(COOKIE_NAME))
+    portal_u = resolve_portal_user(username) if username else None
+    if not portal_u or not portal_u["perms"].get("can_remote"):
         await websocket.close(code=1008)
         return
+    admin = portal_u["username"]
 
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -1036,7 +1201,7 @@ async def ws_vnc_viewer(websocket: WebSocket, session_id: int):
 
 
 @app.get("/api/remote")
-def list_remote_sessions(admin: str = Depends(require_admin)):
+def list_remote_sessions(user: dict = Depends(require_perm("can_remote", "can_audit"))):
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
@@ -1053,12 +1218,22 @@ def list_remote_sessions(admin: str = Depends(require_admin)):
 
 
 @app.post("/api/machines/{machine_id}/command")
-def enqueue_command(machine_id: int, body: CommandCreateBody, request: Request, admin: str = Depends(require_admin)):
+def enqueue_command(machine_id: int, body: CommandCreateBody, request: Request, user: dict = Depends(require_user)):
+    admin = user["username"]
     action = body.action.strip()
     if action not in ALLOWED_ACTIONS:
         raise HTTPException(status_code=400, detail="Acao invalida")
-    if action == "shell" and not body.payload.strip():
-        raise HTTPException(status_code=400, detail="Informe o comando shell")
+    if action == "shell":
+        if not user["perms"].get("can_shell"):
+            raise HTTPException(status_code=403, detail="Sem permissao para Console Shell")
+        if not body.payload.strip():
+            raise HTTPException(status_code=400, detail="Informe o comando shell")
+    elif action == "rotate_password":
+        if not user["perms"].get("can_vault"):
+            raise HTTPException(status_code=403, detail="Sem permissao para rotacionar senhas")
+    else:
+        if not user["perms"].get("can_commands"):
+            raise HTTPException(status_code=403, detail="Sem permissao para acoes remotas na estacao")
 
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
@@ -1077,7 +1252,7 @@ def enqueue_command(machine_id: int, body: CommandCreateBody, request: Request, 
 
 
 @app.get("/api/machines/{machine_id}/commands")
-def list_machine_commands(machine_id: int, admin: str = Depends(require_admin)):
+def list_machine_commands(machine_id: int, user: dict = Depends(require_user)):
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute(
@@ -1095,7 +1270,7 @@ def list_machine_commands(machine_id: int, admin: str = Depends(require_admin)):
 
 
 @app.get("/api/audit")
-def list_audit(admin: str = Depends(require_admin)):
+def list_audit(user: dict = Depends(require_perm("can_audit"))):
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SELECT id, actor, action, target_hostname, ip, details, created_at FROM audit_log ORDER BY id DESC LIMIT 200")
@@ -1106,7 +1281,7 @@ def list_audit(admin: str = Depends(require_admin)):
 
 
 @app.get("/api/audit/export.csv")
-def export_audit_csv(admin: str = Depends(require_admin)):
+def export_audit_csv(user: dict = Depends(require_perm("can_audit"))):
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("SELECT id, created_at, actor, action, target_hostname, ip, details FROM audit_log ORDER BY id DESC LIMIT 1000")
@@ -1130,3 +1305,175 @@ def export_audit_csv(admin: str = Depends(require_admin)):
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=viaunix-auditoria.csv"},
     )
+
+
+# --- Gerenciamento de Usuarios e Permissoes do Portal ---
+def _format_portal_user(row: dict) -> dict:
+    return {
+        "id": row["id"],
+        "username": row["username"],
+        "display_name": row["display_name"],
+        "role": row["role"],
+        "active": bool(row["active"]),
+        "perms": {k: bool(row[k]) for k in PERM_KEYS},
+        "created_by": row["created_by"],
+        "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+        "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
+    }
+
+
+def _resolve_perms_from_body(role: str, body, base: Optional[dict] = None) -> tuple[str, dict]:
+    role_clean = (role or "suporte").strip().lower()
+    if role_clean in ROLE_PRESETS:
+        perms = dict(ROLE_PRESETS[role_clean])
+    else:
+        role_clean = "custom"
+        perms = dict(base) if base else dict(ROLE_PRESETS["suporte"])
+
+    # Se flags individuais foram enviadas explicitamente, aplica sobre o preset
+    overridden = False
+    for k in PERM_KEYS:
+        val = getattr(body, k, None)
+        if val is not None:
+            if perms[k] != bool(val):
+                overridden = True
+            perms[k] = bool(val)
+
+    # Detecta se a combinacao final bate com algum preset conhecido
+    matched_role = None
+    for rname, rperms in ROLE_PRESETS.items():
+        if all(perms[k] == rperms[k] for k in PERM_KEYS):
+            matched_role = rname
+            break
+    if matched_role:
+        role_clean = matched_role
+    elif overridden or role_clean not in ROLE_PRESETS:
+        role_clean = "custom"
+
+    return role_clean, perms
+
+
+@app.get("/api/users")
+def list_portal_users(user: dict = Depends(require_perm("can_manage_users"))):
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM portal_users ORDER BY active DESC, LOWER(username) ASC")
+            rows = cur.fetchall()
+    return {
+        "users": [_format_portal_user(r) for r in rows],
+        "local_admin_user": CFG["LOCAL_ADMIN_USER"],
+    }
+
+
+@app.post("/api/users", status_code=201)
+def create_portal_user(body: PortalUserCreateBody, request: Request, user: dict = Depends(require_perm("can_manage_users"))):
+    username = body.username.strip()[:64]
+    if not username or " " in username:
+        raise HTTPException(status_code=400, detail="Informe um login valido da API Jupiter (sem espacos).")
+    if username.lower() == CFG["LOCAL_ADMIN_USER"].lower():
+        raise HTTPException(status_code=400, detail="Este nome e reservado para a conta local de emergencia.")
+
+    display_name = (body.display_name or "").strip()[:80] or username
+    role, perms = _resolve_perms_from_body(body.role, body)
+
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT 1 FROM portal_users WHERE LOWER(username)=LOWER(%s)", (username,))
+            if cur.fetchone():
+                raise HTTPException(status_code=409, detail=f"O usuario '{username}' ja esta cadastrado no portal.")
+
+            cur.execute(
+                """
+                INSERT INTO portal_users (
+                    username, display_name, role, active,
+                    can_remote, can_vault, can_commands, can_shell,
+                    can_edit_machines, can_delete_machines, can_audit, can_manage_users,
+                    created_by
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING *
+                """,
+                (
+                    username, display_name, role, bool(body.active),
+                    perms["can_remote"], perms["can_vault"], perms["can_commands"], perms["can_shell"],
+                    perms["can_edit_machines"], perms["can_delete_machines"], perms["can_audit"], perms["can_manage_users"],
+                    user["username"],
+                ),
+            )
+            created = cur.fetchone()
+            enabled_list = ",".join(k.replace("can_", "") for k in PERM_KEYS if perms[k]) or "somente_leitura"
+            add_audit(
+                cur, user["username"], "user_create", username, client_ip(request),
+                f"perfil={role} ativo={bool(body.active)} perms=[{enabled_list}]",
+            )
+    return {"ok": True, "user": _format_portal_user(created)}
+
+
+@app.patch("/api/users/{user_id}")
+def update_portal_user(user_id: int, body: PortalUserUpdateBody, request: Request, user: dict = Depends(require_perm("can_manage_users"))):
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM portal_users WHERE id=%s", (user_id,))
+            target = cur.fetchone()
+            if not target:
+                raise HTTPException(status_code=404, detail="Usuario nao encontrado")
+
+            is_self = (not user["is_local_admin"]) and (target["username"].lower() == user["username"].lower())
+            cur_perms = {k: bool(target[k]) for k in PERM_KEYS}
+            new_role, new_perms = _resolve_perms_from_body(body.role or target["role"], body, base=cur_perms)
+            new_active = bool(target["active"]) if body.active is None else bool(body.active)
+            new_display = target["display_name"] if body.display_name is None else (body.display_name.strip()[:80] or target["username"])
+
+            if is_self and (not new_active or not new_perms["can_manage_users"]):
+                raise HTTPException(status_code=400, detail="Voce nao pode desativar ou remover sua propria permissao de gerenciar usuarios.")
+
+            if target["active"] and target["can_manage_users"] and (not new_active or not new_perms["can_manage_users"]):
+                cur.execute("SELECT COUNT(*) AS n FROM portal_users WHERE active=TRUE AND can_manage_users=TRUE AND id<>%s", (user_id,))
+                if cur.fetchone()["n"] == 0:
+                    raise HTTPException(status_code=400, detail="Deve existir pelo menos um administrador ativo no portal.")
+
+            cur.execute(
+                """
+                UPDATE portal_users
+                SET display_name=%s, role=%s, active=%s,
+                    can_remote=%s, can_vault=%s, can_commands=%s, can_shell=%s,
+                    can_edit_machines=%s, can_delete_machines=%s, can_audit=%s, can_manage_users=%s,
+                    updated_at=NOW()
+                WHERE id=%s
+                RETURNING *
+                """,
+                (
+                    new_display, new_role, new_active,
+                    new_perms["can_remote"], new_perms["can_vault"], new_perms["can_commands"], new_perms["can_shell"],
+                    new_perms["can_edit_machines"], new_perms["can_delete_machines"], new_perms["can_audit"], new_perms["can_manage_users"],
+                    user_id,
+                ),
+            )
+            updated = cur.fetchone()
+            enabled_list = ",".join(k.replace("can_", "") for k in PERM_KEYS if new_perms[k]) or "somente_leitura"
+            add_audit(
+                cur, user["username"], "user_update", target["username"], client_ip(request),
+                f"perfil={new_role} ativo={new_active} perms=[{enabled_list}]",
+            )
+    return {"ok": True, "user": _format_portal_user(updated)}
+
+
+@app.delete("/api/users/{user_id}")
+def delete_portal_user(user_id: int, request: Request, user: dict = Depends(require_perm("can_manage_users"))):
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM portal_users WHERE id=%s", (user_id,))
+            target = cur.fetchone()
+            if not target:
+                raise HTTPException(status_code=404, detail="Usuario nao encontrado")
+
+            if (not user["is_local_admin"]) and (target["username"].lower() == user["username"].lower()):
+                raise HTTPException(status_code=400, detail="Voce nao pode remover seu proprio usuario.")
+
+            if target["active"] and target["can_manage_users"]:
+                cur.execute("SELECT COUNT(*) AS n FROM portal_users WHERE active=TRUE AND can_manage_users=TRUE AND id<>%s", (user_id,))
+                if cur.fetchone()["n"] == 0:
+                    raise HTTPException(status_code=400, detail="Nao e possivel remover o ultimo administrador ativo do portal.")
+
+            cur.execute("DELETE FROM portal_users WHERE id=%s", (user_id,))
+            add_audit(cur, user["username"], "user_delete", target["username"], client_ip(request), f"perfil={target['role']}")
+    return {"ok": True, "deleted": target["username"]}

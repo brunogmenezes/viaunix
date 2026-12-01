@@ -893,6 +893,79 @@
     flex-shrink: 0;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Usuários & Permissões */
+  .role-tag {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.35px;
+  }
+  .perm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    max-width: 440px;
+  }
+  .perm-chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    color: #bae6fd;
+  }
+  .perm-chip.warn {
+    background: rgba(255, 159, 26, 0.14);
+    border-color: rgba(255, 159, 26, 0.3);
+    color: #fde68a;
+  }
+  .perm-chip.danger {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.3);
+    color: #fecaca;
+  }
+  .perm-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+  }
+  @media (max-width: 560px) { .perm-grid { grid-template-columns: 1fr; } }
+  .perm-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: rgba(5, 12, 24, 0.65);
+    cursor: pointer;
+    margin-top: 0;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+    transition: border-color 0.14s, background 0.14s;
+  }
+  .perm-check:hover {
+    border-color: var(--border-strong);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .perm-check input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin: 2px 0 0;
+    accent-color: var(--accent);
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+  .perm-check strong { display: block; font-size: 12.5px; color: var(--text); }
+  .perm-check span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; line-height: 1.35; }
 </style>
 </head>
 <body>
@@ -920,6 +993,7 @@
     <div class="user-chip">
       <span class="user-avatar" id="userAvatar">A</span>
       <span id="userName">admin</span>
+      <span class="role-tag" id="userRole">Admin</span>
     </div>
     <button class="ghost sm" onclick="doLogout()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -1014,6 +1088,10 @@
         <button id="tabAudit" onclick="showTab('audit')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           Auditoria
+        </button>
+        <button id="tabUsers" class="hidden" onclick="showTab('users')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          Usuários &amp; Permissões <span class="tab-count" id="tabCountUsers">-</span>
         </button>
       </div>
       <div class="sync-info">
@@ -1145,6 +1223,40 @@
         </table>
       </div>
     </div>
+
+    <!-- Aba Usuários & Permissões -->
+    <div id="usersPane" class="card hidden">
+      <div class="toolbar">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="usersSearch" placeholder="Buscar usuário por login, nome ou perfil..." oninput="renderPortalUsers()">
+        </div>
+        <span class="sub" id="usersCount" style="margin-left:auto"></span>
+        <button class="accent sm" onclick="openUserModal(null)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Adicionar Usuário
+        </button>
+      </div>
+      <div class="callout" style="margin-top:0;margin-bottom:14px;font-size:12.5px">
+        Os usuários cadastrados abaixo autenticam com o <strong>próprio login e senha da API Júpiter</strong>.
+        Qualquer alteração ou bloqueio de permissão passa a valer <strong>imediatamente</strong>.
+        <span id="localAdminHint" class="sub" style="display:block;margin-top:4px"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Usuário (API Júpiter)</th>
+              <th>Perfil</th>
+              <th>Permissões liberadas</th>
+              <th>Status</th>
+              <th style="text-align:right">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -1171,6 +1283,8 @@ const ICONS = {
 let machines = [];
 let remoteSessions = [];
 let auditRows = [];
+let portalUsers = [];
+let currentUser = { usuario: '', role: 'admin', perms: {} };
 let currentTab = 'machines';
 let statusFilter = 'all';
 let pollingEnabled = true;
@@ -1178,6 +1292,34 @@ let pollTimer = null;
 let remoteWatchTimer = null;
 let shellWatchTimer = null;
 let openMenuMachineId = null;
+
+const ROLE_LABELS = {
+  admin: 'Admin',
+  suporte: 'Suporte TI',
+  visualizador: 'Visualizador',
+  custom: 'Personalizado',
+};
+
+const ROLE_PRESETS = {
+  admin: { can_remote: true, can_vault: true, can_commands: true, can_shell: true, can_edit_machines: true, can_delete_machines: true, can_audit: true, can_manage_users: true },
+  suporte: { can_remote: true, can_vault: false, can_commands: true, can_shell: false, can_edit_machines: true, can_delete_machines: false, can_audit: true, can_manage_users: false },
+  visualizador: { can_remote: false, can_vault: false, can_commands: false, can_shell: false, can_edit_machines: false, can_delete_machines: false, can_audit: true, can_manage_users: false },
+};
+
+const PERM_META = [
+  { key: 'can_remote', short: 'Remoto', title: 'Acesso Remoto (VNC)', desc: 'Solicitar autorização e controlar tela da estação', cls: '' },
+  { key: 'can_commands', short: 'Ações', title: 'Ações na Estação', desc: 'Atualizar (apt), Bloquear tela, Reiniciar e Desligar', cls: '' },
+  { key: 'can_edit_machines', short: 'Editar', title: 'Editar Estações', desc: 'Alterar apelido/setor e observações no inventário', cls: '' },
+  { key: 'can_audit', short: 'Auditoria', title: 'Auditoria & Sessões', desc: 'Visualizar histórico de acessos, logs e exportar CSV', cls: '' },
+  { key: 'can_vault', short: 'Cofre', title: 'Cofre de Senhas', desc: 'Visualizar e rotacionar senhas admin e root', cls: 'warn' },
+  { key: 'can_shell', short: 'Shell', title: 'Console Shell (root)', desc: 'Executar comandos shell arbitrários como root', cls: 'warn' },
+  { key: 'can_delete_machines', short: 'Excluir', title: 'Excluir Estações', desc: 'Remover estações permanentemente do Manager', cls: 'danger' },
+  { key: 'can_manage_users', short: 'Usuários', title: 'Gerenciar Usuários', desc: 'Dar, editar ou revogar acessos e permissões do portal', cls: 'danger' },
+];
+
+function hasPerm(k) {
+  return Boolean(currentUser && currentUser.perms && currentUser.perms[k]);
+}
 
 // Preferências de ordenação salvas localmente
 let sortState = (() => {
@@ -1309,14 +1451,32 @@ function showLogin() {
   document.getElementById('userBar').classList.add('hidden');
 }
 
-function showApp(user) {
+function showApp(userData) {
+  if (typeof userData === 'string') {
+    currentUser = { usuario: userData, role: 'admin', perms: { ...ROLE_PRESETS.admin } };
+  } else {
+    currentUser = {
+      usuario: userData.usuario || '',
+      display_name: userData.display_name || userData.usuario || '',
+      role: userData.role || 'admin',
+      is_local_admin: Boolean(userData.is_local_admin),
+      perms: userData.perms || { ...ROLE_PRESETS.admin },
+    };
+  }
   document.getElementById('loginView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
   document.getElementById('userBar').classList.remove('hidden');
-  document.getElementById('userName').textContent = user;
-  document.getElementById('userAvatar').textContent = (user || 'A')[0].toUpperCase();
+  document.getElementById('userName').textContent = currentUser.usuario;
+  document.getElementById('userAvatar').textContent = (currentUser.usuario || 'A')[0].toUpperCase();
+  document.getElementById('userRole').textContent = ROLE_LABELS[currentUser.role] || currentUser.role;
+
+  // Mostra/esconde abas conforme permissoes do usuario
+  document.getElementById('tabRemote').classList.toggle('hidden', !(hasPerm('can_remote') || hasPerm('can_audit')));
+  document.getElementById('tabAudit').classList.toggle('hidden', !hasPerm('can_audit'));
+  document.getElementById('tabUsers').classList.toggle('hidden', !hasPerm('can_manage_users'));
+
   syncSortControls();
-  loadMachines();
+  showTab('machines');
   restartPolling();
 }
 
@@ -1349,7 +1509,7 @@ async function doLogin(e) {
     });
     document.getElementById('p').value = '';
     toast('Bem-vindo, ' + d.usuario + '!', 'ok');
-    showApp(d.usuario);
+    showApp(d);
   } catch (err) {
     toast(err.message, 'err');
   } finally {
@@ -1364,21 +1524,26 @@ async function doLogout() {
 }
 
 function showTab(t) {
+  if (t === 'users' && !hasPerm('can_manage_users')) t = 'machines';
+  if (t === 'audit' && !hasPerm('can_audit')) t = 'machines';
+  if (t === 'remote' && !(hasPerm('can_remote') || hasPerm('can_audit'))) t = 'machines';
   currentTab = t;
   closeActionMenu();
-  ['machines', 'remote', 'audit'].forEach(k => {
+  ['machines', 'remote', 'audit', 'users'].forEach(k => {
     document.getElementById(k + 'Pane').classList.toggle('hidden', k !== t);
     const btn = document.getElementById('tab' + k[0].toUpperCase() + k.slice(1));
-    btn.classList.toggle('active', k === t);
+    if (btn) btn.classList.toggle('active', k === t);
   });
   if (t === 'machines') loadMachines();
   if (t === 'remote') loadRemoteSessions();
   if (t === 'audit') loadAudit();
+  if (t === 'users') loadPortalUsers();
 }
 
 function refreshCurrentTab() {
   if (currentTab === 'machines') loadMachines();
   else if (currentTab === 'remote') loadRemoteSessions();
+  else if (currentTab === 'users') loadPortalUsers();
   else loadAudit();
 }
 
@@ -1637,13 +1802,9 @@ function renderMachines() {
         </td>
         <td>
           <div class="actions">
-            <button class="sm ok" ${m.online ? '' : 'disabled'} onclick="openRemoteModal(${m.id})" title="Solicitar acesso remoto auditado">
-              ${ICONS.monitor} Remoto
-            </button>
-            <button class="sm accent" onclick="reveal(${m.id})" title="Abrir cofre de senhas">
-              ${ICONS.key} Cofre
-            </button>
-            <button class="sm ghost icon-btn" onclick="openActionMenu(event, ${m.id})" title="Mais ações (Detalhes, Shell, Reiniciar, Excluir...)">
+            ${hasPerm('can_remote') ? `<button class="sm ok" ${m.online ? '' : 'disabled'} onclick="openRemoteModal(${m.id})" title="Solicitar acesso remoto auditado">${ICONS.monitor} Remoto</button>` : ''}
+            ${hasPerm('can_vault') ? `<button class="sm accent" onclick="reveal(${m.id})" title="Abrir cofre de senhas">${ICONS.key} Cofre</button>` : ''}
+            <button class="sm ghost icon-btn" onclick="openActionMenu(event, ${m.id})" title="Mais ações">
               ${ICONS.dots}
             </button>
           </div>
@@ -1671,21 +1832,30 @@ function openActionMenu(event, id) {
   openMenuMachineId = id;
 
   const dis = m.online ? '' : 'disabled';
+  const items = [];
+  items.push(`<button class="dropdown-item" onclick="closeActionMenu();openDetailsModal(${id})">${ICONS.edit} ${hasPerm('can_edit_machines') ? 'Detalhes &amp; Apelido' : 'Ver Detalhes'}</button>`);
+  if (hasPerm('can_shell')) {
+    items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();openShellModal(${id})">${ICONS.terminal} Console Shell Remoto</button>`);
+  }
+  items.push(`<button class="dropdown-item" onclick="closeActionMenu();openHistory(${id})">${ICONS.history} Histórico de Comandos</button>`);
+  if (hasPerm('can_commands')) {
+    items.push('<div class="dropdown-div"></div>');
+    items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'apt_upgrade')">${ICONS.download} Atualizar Pacotes (apt)</button>`);
+    items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'lock_screen')">${ICONS.lock} Bloquear Tela</button>`);
+    items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'reboot')">${ICONS.refresh} Reiniciar Estação</button>`);
+    items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'shutdown')">${ICONS.power} Desligar Estação</button>`);
+  }
+  if (hasPerm('can_delete_machines')) {
+    items.push('<div class="dropdown-div"></div>');
+    items.push(`<button class="dropdown-item danger-item" onclick="closeActionMenu();openDeleteModal(${id})">${ICONS.trash} Excluir Estação</button>`);
+  }
+
   menu.innerHTML = `
     <div class="dropdown-head">
       <strong>${esc(m.display_name || m.hostname)}</strong>
       <span class="mono">${esc(m.hostname)} · ${m.online ? 'Online' : 'Offline'}</span>
     </div>
-    <button class="dropdown-item" onclick="closeActionMenu();openDetailsModal(${id})">${ICONS.edit} Detalhes &amp; Apelido</button>
-    <button class="dropdown-item" ${dis} onclick="closeActionMenu();openShellModal(${id})">${ICONS.terminal} Console Shell Remoto</button>
-    <button class="dropdown-item" onclick="closeActionMenu();openHistory(${id})">${ICONS.history} Histórico de Comandos</button>
-    <div class="dropdown-div"></div>
-    <button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'apt_upgrade')">${ICONS.download} Atualizar Pacotes (apt)</button>
-    <button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'lock_screen')">${ICONS.lock} Bloquear Tela</button>
-    <button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'reboot')">${ICONS.refresh} Reiniciar Estação</button>
-    <button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'shutdown')">${ICONS.power} Desligar Estação</button>
-    <div class="dropdown-div"></div>
-    <button class="dropdown-item danger-item" onclick="closeActionMenu();openDeleteModal(${id})">${ICONS.trash} Excluir Estação</button>
+    ${items.join('')}
   `;
 
   menu.classList.remove('hidden');
@@ -1730,6 +1900,7 @@ function openDetailsModal(id) {
       <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
     </div>
 
+    ${hasPerm('can_edit_machines') ? `
     <form onsubmit="saveMachineMeta(event, ${m.id})">
       <label for="editDisplayName">Nome / Apelido (setor, mesa ou responsável)</label>
       <input id="editDisplayName" maxlength="80" value="${esc(m.display_name || '')}" placeholder="Ex: Financeiro — PC 02 (Maria)">
@@ -1739,6 +1910,7 @@ function openDetailsModal(id) {
         <button id="saveMetaBtn" class="accent sm" type="submit">Salvar identificação</button>
       </div>
     </form>
+    ` : (m.notes ? `<div class="callout" style="margin-top:4px"><strong>Observações:</strong> ${esc(m.notes)}</div>` : '')}
 
     <div class="info-grid">
       <div class="info-item"><div class="k">Usuário logado</div><div class="v">${esc(m.logged_user || '(tela de login)')}</div></div>
@@ -1754,10 +1926,10 @@ function openDetailsModal(id) {
     </div>
 
     <div class="modal-footer" style="justify-content:space-between">
-      <button class="danger-soft sm" onclick="openDeleteModal(${m.id})">${ICONS.trash} Excluir estação</button>
+      <div>${hasPerm('can_delete_machines') ? `<button class="danger-soft sm" onclick="openDeleteModal(${m.id})">${ICONS.trash} Excluir estação</button>` : ''}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="ghost sm" ${m.online ? '' : 'disabled'} onclick="openShellModal(${m.id})">${ICONS.terminal} Shell</button>
-        <button class="ghost sm" onclick="reveal(${m.id})">${ICONS.key} Cofre</button>
+        ${hasPerm('can_shell') ? `<button class="ghost sm" ${m.online ? '' : 'disabled'} onclick="openShellModal(${m.id})">${ICONS.terminal} Shell</button>` : ''}
+        ${hasPerm('can_vault') ? `<button class="ghost sm" onclick="reveal(${m.id})">${ICONS.key} Cofre</button>` : ''}
         <button class="ghost sm" onclick="closeModal()">Fechar</button>
       </div>
     </div>
@@ -2128,7 +2300,7 @@ async function openHistory(id) {
       </div>
       <div style="max-height:440px;overflow-y:auto;margin-top:8px">${hist}</div>
       <div class="modal-footer" style="justify-content:space-between">
-        <button class="danger-soft sm" ${m && m.online ? '' : 'disabled'} onclick="askCmd(${id},'shutdown')">${ICONS.power} Desligar</button>
+        <div>${hasPerm('can_commands') ? `<button class="danger-soft sm" ${m && m.online ? '' : 'disabled'} onclick="askCmd(${id},'shutdown')">${ICONS.power} Desligar</button>` : ''}</div>
         <div style="display:flex;gap:8px">
           <button class="ghost sm" onclick="openHistory(${id})">Recarregar</button>
           <button class="ghost sm" onclick="closeModal()">Fechar</button>
@@ -2245,7 +2417,206 @@ function renderAudit() {
   `).join('') || '<tr><td colspan="6"><div class="empty-state"><strong>Sem registros de auditoria</strong></div></td></tr>';
 }
 
-api('/api/auth/me').then(d => showApp(d.usuario)).catch(() => showLogin());
+/* --- Aba Usuários & Permissões --- */
+async function loadPortalUsers() {
+  if (!hasPerm('can_manage_users')) return;
+  try {
+    const d = await api('/api/users');
+    portalUsers = d.users || [];
+    document.getElementById('tabCountUsers').textContent = portalUsers.length;
+    const hint = document.getElementById('localAdminHint');
+    if (hint && d.local_admin_user) {
+      hint.textContent = `Conta local de emergência (${d.local_admin_user}) mantém acesso total independente desta lista.`;
+    }
+    renderPortalUsers();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function renderPortalUsers() {
+  const q = (document.getElementById('usersSearch')?.value || '').trim().toLowerCase();
+  const rows = portalUsers.filter(u => !q || [u.username, u.display_name, u.role, ROLE_LABELS[u.role] || ''].join(' ').toLowerCase().includes(q));
+  document.getElementById('usersCount').textContent = `${rows.length} ${rows.length === 1 ? 'usuário' : 'usuários'}`;
+
+  const roleBadge = { admin: 'vpn', suporte: 'info', visualizador: 'warn', custom: 'info' };
+  document.getElementById('usersBody').innerHTML = rows.map(u => {
+    const isSelf = !currentUser.is_local_admin && u.username.toLowerCase() === (currentUser.usuario || '').toLowerCase();
+    const chips = PERM_META
+      .filter(p => u.perms && u.perms[p.key])
+      .map(p => `<span class="perm-chip ${p.cls}" title="${esc(p.desc)}">${esc(p.short)}</span>`)
+      .join('') || '<span class="sub">Somente leitura do inventário</span>';
+
+    return `
+      <tr>
+        <td>
+          <div class="user-cell">
+            <span class="mini-avatar">${esc((u.username || '?')[0].toUpperCase())}</span>
+            <div>
+              <div><strong>${esc(u.username)}</strong> ${isSelf ? '<span class="host-chip">você</span>' : ''}</div>
+              <div class="sub">${esc(u.display_name && u.display_name !== u.username ? u.display_name : 'API Júpiter')}</div>
+            </div>
+          </div>
+        </td>
+        <td><span class="badge ${roleBadge[u.role] || 'info'}">${esc(ROLE_LABELS[u.role] || u.role)}</span></td>
+        <td><div class="perm-chips">${chips}</div></td>
+        <td><span class="badge ${u.active ? 'on' : 'off'}"><span class="pulse"></span>${u.active ? 'ATIVO' : 'BLOQUEADO'}</span></td>
+        <td>
+          <div class="actions">
+            <button class="sm ghost" onclick="openUserModal(${u.id})">${ICONS.edit} Permissões</button>
+            <button class="sm ${u.active ? 'ghost' : 'ok'}" ${isSelf ? 'disabled' : ''} onclick="toggleUserActive(${u.id})">${u.active ? 'Bloquear' : 'Ativar'}</button>
+            <button class="sm danger-soft icon-btn" ${isSelf ? 'disabled' : ''} onclick="askDeleteUser(${u.id})" title="Remover usuário">${ICONS.trash}</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="5"><div class="empty-state"><strong>Nenhum usuário encontrado</strong>Clique em "Adicionar Usuário" para liberar acesso ao portal.</div></td></tr>';
+}
+
+function openUserModal(userId) {
+  const editing = userId ? portalUsers.find(u => u.id === userId) : null;
+  const role = editing ? editing.role : 'suporte';
+  const perms = editing ? editing.perms : { ...ROLE_PRESETS.suporte };
+  const active = editing ? editing.active : true;
+  const isSelf = editing && !currentUser.is_local_admin && editing.username.toLowerCase() === (currentUser.usuario || '').toLowerCase();
+
+  const checksHtml = PERM_META.map(p => `
+    <label class="perm-check">
+      <input type="checkbox" id="perm_${p.key}" ${perms[p.key] ? 'checked' : ''} ${(isSelf && p.key === 'can_manage_users') ? 'disabled' : ''} onchange="onPermCheckboxChange()">
+      <div><strong>${esc(p.title)}</strong><span>${esc(p.desc)}</span></div>
+    </label>
+  `).join('');
+
+  openModal(`
+    <div class="modal-head">
+      <h3>${editing ? 'Editar Permissões — ' + esc(editing.username) : 'Adicionar Usuário ao Portal'}</h3>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+    <form onsubmit="savePortalUser(event, ${editing ? editing.id : 'null'})">
+      <div class="info-grid" style="margin-top:0">
+        <div>
+          <label for="uLogin" style="margin-top:0">Login (API Júpiter)</label>
+          <input id="uLogin" value="${esc(editing ? editing.username : '')}" placeholder="Ex: riciere" ${editing ? 'disabled' : 'required autofocus'}>
+        </div>
+        <div>
+          <label for="uDisplay" style="margin-top:0">Nome / Função</label>
+          <input id="uDisplay" value="${esc(editing ? editing.display_name : '')}" placeholder="Ex: Riciere — Suporte N1">
+        </div>
+      </div>
+
+      <label for="uRole">Perfil rápido (preenche as permissões abaixo)</label>
+      <select id="uRole" onchange="applyRolePreset(this.value)">
+        <option value="admin" ${role === 'admin' ? 'selected' : ''}>Administrador (acesso total)</option>
+        <option value="suporte" ${role === 'suporte' ? 'selected' : ''}>Suporte TI (remoto, atualizar, reiniciar, auditoria — sem cofre/shell/excluir)</option>
+        <option value="visualizador" ${role === 'visualizador' ? 'selected' : ''}>Visualizador (somente leitura do inventário e auditoria)</option>
+        <option value="custom" ${role === 'custom' ? 'selected' : ''}>Personalizado</option>
+      </select>
+
+      <label>Permissões granulares</label>
+      <div class="perm-grid">${checksHtml}</div>
+
+      <label class="perm-check" style="margin-top:12px">
+        <input type="checkbox" id="uActive" ${active ? 'checked' : ''} ${isSelf ? 'disabled' : ''}>
+        <div><strong>Acesso ativo ao portal</strong><span>Desmarque para bloquear imediatamente o login e sessões deste usuário</span></div>
+      </label>
+
+      <div class="modal-footer">
+        <button type="button" class="ghost" onclick="closeModal()">Cancelar</button>
+        <button id="saveUserBtn" class="accent" type="submit">${editing ? 'Salvar permissões' : 'Liberar acesso'}</button>
+      </div>
+    </form>
+  `);
+}
+
+function applyRolePreset(role) {
+  const preset = ROLE_PRESETS[role];
+  if (!preset) return;
+  for (const p of PERM_META) {
+    const cb = document.getElementById('perm_' + p.key);
+    if (cb && !cb.disabled) cb.checked = Boolean(preset[p.key]);
+  }
+}
+
+function onPermCheckboxChange() {
+  const cur = {};
+  for (const p of PERM_META) {
+    const cb = document.getElementById('perm_' + p.key);
+    cur[p.key] = Boolean(cb && cb.checked);
+  }
+  let matched = 'custom';
+  for (const [rname, rperms] of Object.entries(ROLE_PRESETS)) {
+    if (PERM_META.every(p => cur[p.key] === rperms[p.key])) {
+      matched = rname;
+      break;
+    }
+  }
+  const sel = document.getElementById('uRole');
+  if (sel) sel.value = matched;
+}
+
+async function savePortalUser(e, userId) {
+  e.preventDefault();
+  const btn = document.getElementById('saveUserBtn');
+  btn.disabled = true;
+  const payload = {
+    display_name: document.getElementById('uDisplay').value.trim(),
+    role: document.getElementById('uRole').value,
+    active: document.getElementById('uActive').checked,
+  };
+  for (const p of PERM_META) {
+    const cb = document.getElementById('perm_' + p.key);
+    payload[p.key] = Boolean(cb && cb.checked);
+  }
+  try {
+    if (userId) {
+      await api(`/api/users/${userId}`, { method: 'PATCH', body: JSON.stringify(payload) });
+      toast('Permissões atualizadas com sucesso.', 'ok');
+    } else {
+      payload.username = document.getElementById('uLogin').value.trim();
+      await api('/api/users', { method: 'POST', body: JSON.stringify(payload) });
+      toast(`Acesso liberado para "${payload.username}".`, 'ok');
+    }
+    closeModal();
+    await loadPortalUsers();
+  } catch (err) {
+    toast(err.message, 'err');
+    btn.disabled = false;
+  }
+}
+
+async function toggleUserActive(userId) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  try {
+    await api(`/api/users/${userId}`, { method: 'PATCH', body: JSON.stringify({ active: !u.active }) });
+    toast(u.active ? `Acesso de "${u.username}" bloqueado imediatamente.` : `Acesso de "${u.username}" reativado.`, u.active ? 'warn' : 'ok');
+    await loadPortalUsers();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function askDeleteUser(userId) {
+  const u = portalUsers.find(x => x.id === userId);
+  if (!u) return;
+  confirmModal(
+    'Remover usuário do portal',
+    `Deseja remover "${u.username}" da lista de usuários autorizados do ViaUnix Manager? Ele perderá o acesso imediatamente.`,
+    'Remover acesso',
+    true,
+    async () => {
+      try {
+        await api(`/api/users/${userId}`, { method: 'DELETE' });
+        toast(`Usuário "${u.username}" removido do portal.`, 'warn');
+        await loadPortalUsers();
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    }
+  );
+}
+
+api('/api/auth/me').then(d => showApp(d)).catch(() => showLogin());
 </script>
 </body>
 </html>

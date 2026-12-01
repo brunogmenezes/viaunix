@@ -5,6 +5,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Adicionado
+- `manager/`: gerenciamento de usuários e permissões granulares (RBAC) direto pelo painel web — nova aba **Usuários & Permissões** (tabela `portal_users` no PostgreSQL com semeadura automática de `ADMIN_USERS`, perfis **Administrador**, **Suporte TI**, **Visualizador** e **Personalizado**, controle individual de Acesso Remoto, Cofre de Senhas, Ações na Estação, Console Shell, Editar/Excluir Estações, Auditoria e Gerenciar Usuários, bloqueio imediato e auditoria completa de `user_create`/`user_update`/`user_delete`).
+
 ## [1.2.9] - 2026-12-01
 
 ### Adicionado
