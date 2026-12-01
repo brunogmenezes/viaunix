@@ -5,6 +5,8 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.8] - 2026-12-01
+
 ### Adicionado
 - `viaunix-agent` 1.2.6 + `manager/`:
   - Barra flutuante persistente na estação acessada (`/usr/libexec/viaunix-remote-banner`) informando que o terminal está sob acesso remoto, exibindo o nome do operador de TI, cronômetro da sessão e botão **Encerrar** para o colaborador desconectar a qualquer momento (arrastável e sem roubar foco).
