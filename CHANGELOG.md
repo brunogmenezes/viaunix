@@ -5,6 +5,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Adicionado
+- `viaunix-base` 1.0.10: inclui `telnet` e `netcat-openbsd` (`nc`) pré-instalados para testes de conectividade TCP/portas. Atualizável via APT (sem exigir nova ISO).
+
 ## [1.2.10] - 2026-12-02
 
 ### Corrigido
