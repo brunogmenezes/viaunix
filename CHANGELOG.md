@@ -5,6 +5,11 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.10] - 2026-12-02
+
+### Corrigido
+- `viaunix-vpn` 1.2.3: configura preferência por IPv4 sobre IPv6 em `/etc/gai.conf` (`precedence ::ffff:0:0/96  100`, de forma idempotente no `postinst`), evitando timeouts em serviços como Google Drive (`gvfsd-google`) quando a VPN OpenVPN redireciona IPv4 via `tun0` enquanto a interface física mantém rota IPv6 sem saída. Atualizável via APT (sem exigir nova ISO).
+
 ### Adicionado
 - `manager/`: gerenciamento de usuários e permissões granulares (RBAC) direto pelo painel web — nova aba **Usuários & Permissões** (tabela `portal_users` no PostgreSQL com semeadura automática de `ADMIN_USERS`, perfis **Administrador**, **Suporte TI**, **Visualizador** e **Personalizado**, controle individual de Acesso Remoto, Cofre de Senhas, Ações na Estação, Console Shell, Editar/Excluir Estações, Auditoria e Gerenciar Usuários, bloqueio imediato e auditoria completa de `user_create`/`user_update`/`user_delete`).
 

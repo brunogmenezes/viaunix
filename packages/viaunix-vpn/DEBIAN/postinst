@@ -5,6 +5,12 @@ if [ "$1" = configure ]; then
     [ -f /etc/viaunix/vpn-keypass ] && chmod 600 /etc/viaunix/vpn-keypass || true
     [ -f /etc/sudoers.d/viaunix-vpn ] && chmod 440 /etc/sudoers.d/viaunix-vpn || true
 
+    # Prefere IPv4 sobre IPv6 no getaddrinfo: a VPN OpenVPN roteia IPv4 via tun0,
+    # evitando timeout em servicos como Google Drive (gvfsd-google) com rota IPv6 local sem saida.
+    if [ ! -f /etc/gai.conf ] || ! grep -Eq '^[[:space:]]*precedence[[:space:]]+::ffff:0:0/96[[:space:]]+100\b' /etc/gai.conf; then
+        printf '\n# ViaUnix - prefere IPv4 (tunel VPN) sobre IPv6\nprecedence ::ffff:0:0/96  100\n' >> /etc/gai.conf
+    fi
+
     # Habilita a extensao no GDM (tela de login e bloqueio)
     dconf update || true
     if [ -x /usr/share/gdm/generate-config ]; then
