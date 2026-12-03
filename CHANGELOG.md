@@ -5,6 +5,11 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.11] - 2026-12-03
+
+### Corrigido
+- `viaunix-gpu` 1.0.1: diferencia automaticamente placas NVIDIA modernas (Turing/Ampere/Ada/Blackwell — GTX 16xx e RTX 20xx–50xx, que recebem `nvidia-open` + `nvidia-drm.modeset=1`) de placas NVIDIA legadas/pré-Turing (como GT 210, GT 340 `GT215`, GT 610, GT 710, GT 730, GT 1030, GTX 750/9xx/10xx), evitando instalar `nvidia-open` incompatível, limpando pacotes NVIDIA quebrados e configurando `/etc/modprobe.d/viaunix-nouveau-legacy.conf` (`options nouveau noaccel=1`) + `xserver-xorg-video-nouveau` para múltiplos monitores estáveis sem travar o login. Atualizável via APT (sem exigir nova ISO).
+
 ### Adicionado
 - `viaunix-base` 1.0.10: inclui `telnet` e `netcat-openbsd` (`nc`) pré-instalados para testes de conectividade TCP/portas. Atualizável via APT (sem exigir nova ISO).
 

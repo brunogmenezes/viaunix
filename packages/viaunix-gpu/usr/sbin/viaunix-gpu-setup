@@ -1,13 +1,18 @@
 #!/bin/sh
-# ViaUnix - Deteccao e instalacao automatica de driver de video NVIDIA.
-# GPUs Intel e AMD ja recebem firmware/Mesa/Xorg pelas dependencias do viaunix-gpu.
-# Em PCs com NVIDIA (ex.: RTX 20xx/30xx/40xx/50xx), configura o repositorio oficial
-# NVIDIA para Debian 13 (Trixie), instala nvidia-open e ativa nvidia-drm.modeset=1.
+# ViaUnix - Deteccao e configuracao automatica de placas de video.
+# - Intel / AMD / VM: usa firmware/Mesa/Xorg nativos (dependencias do viaunix-gpu).
+# - NVIDIA Turing ou mais nova (GTX 16xx, RTX 20xx/30xx/40xx/50xx, A/L/T-series):
+#   configura repositorio oficial NVIDIA (Debian 13), instala nvidia-open e nvidia-drm.modeset=1.
+# - NVIDIA legada / pre-Turing (Tesla/Fermi/Kepler/Maxwell/Pascal - ex.: GT 210, GT 340,
+#   GT 610, GT 710, GT 730, GT 1030, GTX 750/9xx/10xx): NAO instala nvidia-open (incompativel),
+#   limpa eventuais pacotes nvidia-* quebrados e configura nouveau KMS com noaccel=1
+#   para manter multiplos monitores e resolucao nativa sem travar o GNOME.
 set -eu
 
 STATE_DIR="/var/lib/viaunix-gpu"
 DONE_FILE="$STATE_DIR/done"
 NVIDIA_MARK="$STATE_DIR/nvidia-installed"
+LEGACY_CONF="/etc/modprobe.d/viaunix-nouveau-legacy.conf"
 LOG_TAG="viaunix-gpu-setup"
 CUDA_KEYRING_URL="https://developer.download.nvidia.com/compute/cuda/repos/debian13/x86_64/cuda-keyring_1.1-1_all.deb"
 
@@ -16,11 +21,18 @@ log() {
     logger -t "$LOG_TAG" "$*" 2>/dev/null || true
 }
 
+is_turing_or_newer() {
+    # nvidia-open (590+/620+) suporta apenas arquiteturas Turing (TU1xx),
+    # Ampere (GA1xx), Hopper (GH1xx), Ada Lovelace (AD1xx) e Blackwell (GB1xx/GB2xx).
+    echo "$1" | grep -qiE \
+        '(\bTU1[0-9]{2}\b|\bGA1[0-9]{2}\b|\bAD1[0-9]{2}\b|\bGB[12][0-9]{2}\b|\bGH1[0-9]{2}\b|\bRTX\b|\bGTX 16[0-9]{2}\b|\bQuadro T[0-9]{3}\b|\bT400\b|\bT600\b|\bT1000\b|\bTesla T4\b|\bA[1-9]000\b|\bA[1-9]00\b|\bA[1-9]0\b|\bL40?S?\b)'
+}
+
 mkdir -p "$STATE_DIR"
 
 # Nunca roda no ambiente Live do instalador
 if grep -q "boot=live" /proc/cmdline 2>/dev/null; then
-    log "Ambiente Live detectado; ignorando instalacao de driver."
+    log "Ambiente Live detectado; ignorando configuracao de driver."
     exit 0
 fi
 
@@ -28,11 +40,59 @@ fi
 NVIDIA_PCI=$(lspci -nn -d 10de: 2>/dev/null | grep -E '\[0300\]|\[0302\]|\[0380\]' || true)
 if [ -z "$NVIDIA_PCI" ]; then
     log "Nenhuma GPU NVIDIA detectada (Intel/AMD/VM usa driver nativo)."
+    rm -f "$LEGACY_CONF"
     touch "$DONE_FILE"
     exit 0
 fi
 
 log "GPU NVIDIA detectada: $NVIDIA_PCI"
+
+# Se a GPU NVIDIA for pre-Turing (ex.: GT 210, GT 340/GT215, GT 610, GT 710, GT 730, GT 1030),
+# nvidia-open nao suporta a placa e trava o boot/login. Usa nouveau KMS com noaccel=1.
+if ! is_turing_or_newer "$NVIDIA_PCI"; then
+    log "GPU NVIDIA legada/pre-Turing detectada: usando driver livre nouveau (KMS multi-monitor + noaccel=1)."
+    NEED_INITRAMFS=0
+
+    # Limpa eventuais pacotes nvidia-open/nvidia-driver instalados indevidamente antes desta correcao
+    if dpkg -l 'nvidia-*' 'libnvidia-*' 'cuda-keyring' 2>/dev/null | grep -q '^ii'; then
+        log "Removendo pacotes NVIDIA incompativeis com esta placa..."
+        export DEBIAN_FRONTEND=noninteractive
+        APT_OPTS="-o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold"
+        # shellcheck disable=SC2086
+        apt-get $APT_OPTS purge -y 'nvidia-*' 'libnvidia-*' 'cuda-keyring' || true
+        # shellcheck disable=SC2086
+        apt-get $APT_OPTS autoremove -y || true
+        NEED_INITRAMFS=1
+    fi
+
+    for f in /etc/modprobe.d/nvidia-drm.conf /etc/modprobe.d/nvidia-blacklists-nouveau.conf; do
+        if [ -f "$f" ]; then
+            rm -f "$f"
+            NEED_INITRAMFS=1
+        fi
+    done
+
+    mkdir -p /etc/modprobe.d
+    if [ ! -f "$LEGACY_CONF" ] || ! grep -q "options nouveau noaccel=1" "$LEGACY_CONF" 2>/dev/null; then
+        cat > "$LEGACY_CONF" <<EOF
+# ViaUnix - GPU NVIDIA legada (pre-Turing): mantem KMS (multiplos monitores e resolucao nativa)
+# desativando apenas aceleracao 3D antiga que trava o GNOME 48.
+options nouveau noaccel=1
+EOF
+        NEED_INITRAMFS=1
+    fi
+
+    rm -f "$NVIDIA_MARK"
+    if [ "$NEED_INITRAMFS" -eq 1 ]; then
+        update-initramfs -u || true
+    fi
+    touch "$DONE_FILE"
+    log "Configuracao nouveau para GPU NVIDIA legada concluida."
+    exit 0
+fi
+
+# --- GPU NVIDIA Turing ou mais nova (GTX 16xx / RTX 20xx-50xx) ---
+rm -f "$LEGACY_CONF"
 
 # Se o driver NVIDIA ja estiver carregado e operacional, nada a fazer
 if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then

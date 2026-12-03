@@ -5,8 +5,11 @@ if [ "$1" = configure ]; then
         systemctl daemon-reload >/dev/null 2>&1 || true
         systemctl enable viaunix-gpu-setup.service >/dev/null 2>&1 || true
         # Em estacoes ja instaladas (fora de chroot e fora do modo Live),
-        # dispara a deteccao em segundo plano apos a conclusao do apt/dpkg.
+        # revalida a GPU apenas se o driver NVIDIA ainda nao estiver ativo (ex.: placa legada).
         if ! grep -q "boot=live" /proc/cmdline 2>/dev/null; then
+            if ! (command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1); then
+                rm -f /var/lib/viaunix-gpu/done
+            fi
             if systemctl is-system-running >/dev/null 2>&1; then
                 systemctl start --no-block viaunix-gpu-setup.service >/dev/null 2>&1 || true
             fi

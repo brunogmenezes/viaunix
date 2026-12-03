@@ -1,11 +1,11 @@
 Package: viaunix-gpu
-Version: 1.0.0
+Version: 1.0.1
 Architecture: all
 Maintainer: brunogmenezes <brunogmenezes@hotmail.com>
 Section: admin
 Priority: optional
-Depends: pciutils, firmware-linux, firmware-amd-graphics, firmware-intel-graphics, mesa-vulkan-drivers, libgl1-mesa-dri, xserver-xorg-video-amdgpu, xserver-xorg-video-ati, systemd, wget, ca-certificates
+Depends: pciutils, firmware-linux, firmware-amd-graphics, firmware-intel-graphics, mesa-vulkan-drivers, libgl1-mesa-dri, xserver-xorg-video-amdgpu, xserver-xorg-video-ati, xserver-xorg-video-nouveau, systemd, wget, ca-certificates
 Description: Suporte automatico de placas de video e multiplos monitores do ViaUnix
- Instala firmwares e aceleracao grafica para GPUs Intel e AMD, e detecta
- automaticamente placas NVIDIA (incluindo RTX 50xx/Blackwell) no primeiro boot
- para instalar o driver oficial nvidia-open com modeset habilitado.
+ Instala firmwares e aceleracao grafica para GPUs Intel e AMD, configura
+ automaticamente nvidia-open em placas NVIDIA Turing/RTX+ (incluindo RTX 50xx)
+ e mantem nouveau KMS estavel (noaccel=1) em placas NVIDIA legadas (GT 210/340/610/710/730).
