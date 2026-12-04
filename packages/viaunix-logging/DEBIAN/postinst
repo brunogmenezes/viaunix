@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    chmod 644 /etc/rsyslog.d/90-viaunix-graylog.conf 2>/dev/null || true
+    chmod 644 /etc/systemd/journald.conf.d/10-viaunix-syslog.conf 2>/dev/null || true
+    if [ -d /run/systemd/system ] && ! grep -qw "boot=live" /proc/cmdline 2>/dev/null; then
+        systemctl enable rsyslog.service >/dev/null 2>&1 || true
+        systemctl restart systemd-journald.service >/dev/null 2>&1 || true
+        systemctl restart rsyslog.service >/dev/null 2>&1 || true
+    fi
+fi
+exit 0

@@ -1,0 +1,11 @@
+Package: viaunix-logging
+Version: 1.0.0
+Architecture: all
+Maintainer: brunogmenezes <brunogmenezes@hotmail.com>
+Section: admin
+Priority: optional
+Depends: rsyslog, systemd
+Description: Envio centralizado de logs do ViaUnix para Graylog
+ Ativa o encaminhamento do systemd-journald para o rsyslog e envia logs
+ de nivel info ou superior (*.info) em RFC 5424 via Syslog UDP para o
+ servidor Graylog (172.16.152.31:5141), com fila em memoria segura offline.

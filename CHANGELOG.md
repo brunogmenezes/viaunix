@@ -5,6 +5,11 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.12] - 2026-12-04
+
+### Adicionado
+- `viaunix-logging` 1.0.0 (incluído em `viaunix-base` 1.0.11): envio centralizado de logs das estações para o Graylog (`172.16.152.31` UDP `5141`) via `rsyslog` em formato RFC 5424 (`RSYSLOG_SyslogProtocol23Format`), ativando `ForwardToSyslog=yes` no `systemd-journald` (`/etc/systemd/journald.conf.d/10-viaunix-syslog.conf`), escopo `*.info` (logins `viaunix-auth`/PAM/`sudo`, firewall `viaunix-fw`, VPN, agente remoto, kernel, serviços e erros, sem debug) e fila em memória segura quando offline. Atualizável via APT (sem exigir nova ISO).
+
 ## [1.2.11] - 2026-12-03
 
 ### Corrigido
