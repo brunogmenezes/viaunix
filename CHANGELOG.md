@@ -5,6 +5,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Alterado
+- `viaunix-firewall` 1.0.4: descarta silenciosamente ruído de broadcast/multicast da LAN (`meta pkttype { broadcast, multicast } drop`, após as regras de ICMPv6 ND e DHCP) antes do `log`, mantendo no Graylog apenas bloqueios `[viaunix-fw drop]` de tráfego unicast real. Atualizável via APT (sem exigir nova ISO).
+
 ## [1.2.12] - 2026-12-04
 
 ### Adicionado
