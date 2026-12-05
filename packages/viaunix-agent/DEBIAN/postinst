@@ -6,7 +6,12 @@ if [ "$1" = configure ]; then
     systemctl enable viaunix-agent.service >/dev/null 2>&1 || true
     if [ -d /run/systemd/system ] && ! grep -qw "boot=live" /proc/cmdline 2>/dev/null; then
         systemctl daemon-reload || true
-        systemctl restart viaunix-agent.service || true
+        if systemctl is-active --quiet viaunix-agent.service 2>/dev/null && command -v systemd-run >/dev/null 2>&1; then
+            # Adia o restart por 5s para o agente concluir o envio do status "done" ao Manager antes de reiniciar
+            systemd-run --quiet --no-block --on-active=5s /bin/systemctl restart viaunix-agent.service >/dev/null 2>&1 || systemctl restart viaunix-agent.service || true
+        else
+            systemctl restart viaunix-agent.service || true
+        fi
     fi
 fi
 exit 0

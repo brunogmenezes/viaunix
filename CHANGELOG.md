@@ -5,6 +5,10 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Corrigido
+- `manager/app.py`: reconcilia automaticamente comandos `apt_upgrade` presos em `running` quando o agente reinicia durante uma auto-atualização e a estação já reporta a versão atual (ou após timeout de 20 min); exibe o selo `Falha APT` apenas se a estação continuar desatualizada.
+- `viaunix-agent` 1.2.8: `postinst` agenda o restart do serviço via `systemd-run --on-active=5s` quando o agente já está em execução, garantindo que o retorno `"done"` e o log completo do `apt_upgrade` sejam enviados ao Manager antes da reinicialização do processo.
+
 ### Adicionado
 - `manager/`: painel de controle de versões e atualizações da frota:
   - Detecção automática da versão atual publicada do ViaUnix (`viaunix-release` no repositório APT local `/var/www/html/viaunix/apt/.../Packages`, com fallback para `VERSION` e maior versão da frota), exibida no cabeçalho e na barra de atualizações.

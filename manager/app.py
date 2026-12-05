@@ -629,6 +629,7 @@ def run_auto_update_cycle(force_now: bool = False) -> dict:
             latest_ver, _src = get_latest_viaunix_version(fleet_vers)
             if not latest_ver:
                 return {"ran": False, "reason": "no_latest_version", "queued": 0}
+            _reconcile_stale_upgrades(cur, rows, latest_ver, now)
 
             # Evita enfileirar se ja existe apt_upgrade pendente/rodando ou recem-finalizado (cooldown)
             cooldown_min = max(15, cfg["interval_minutes"])
@@ -1128,6 +1129,51 @@ def agent_command_result(cmd_id: int, body: CommandResultBody, request: Request,
 
 
 # --- API do Painel Web (usuarios autorizados com permissoes RBAC) ---
+def _reconcile_stale_upgrades(cur, rows: list, latest_ver: str, now: datetime.datetime) -> None:
+    """Finaliza comandos apt_upgrade presos em 'running' quando o agente se auto-atualizou e reiniciou."""
+    cur.execute(
+        """
+        SELECT id, machine_id, created_at FROM commands
+        WHERE action='apt_upgrade' AND status='running'
+        """
+    )
+    running = cur.fetchall()
+    if not running:
+        return
+    by_id = {r["id"]: r for r in rows}
+    for cmd in running:
+        m = by_id.get(cmd["machine_id"])
+        age = (now - cmd["created_at"]).total_seconds() if cmd["created_at"] else 0
+        st_ver = extract_viaunix_version((m["os_version"] or "") if m else "")
+        up_to_date = bool(latest_ver) and not is_version_outdated(st_ver, latest_ver)
+        if up_to_date and age >= 10:
+            cur.execute(
+                """
+                UPDATE commands
+                SET status='done',
+                    output=CASE WHEN output='' THEN %s ELSE output END,
+                    finished_at=NOW()
+                WHERE id=%s AND status='running'
+                """,
+                (f"Atualização concluída para ViaUnix v{latest_ver} (serviço viaunix-agent reiniciado durante o upgrade).", cmd["id"]),
+            )
+        elif age >= 1200:
+            cur.execute(
+                """
+                UPDATE commands
+                SET status=%s,
+                    output=CASE WHEN output='' THEN %s ELSE output END,
+                    finished_at=NOW()
+                WHERE id=%s AND status='running'
+                """,
+                (
+                    "done" if up_to_date else "failed",
+                    "Atualização encerrada sem retorno final (tempo limite de 20 min ou agente reiniciado).",
+                    cmd["id"],
+                ),
+            )
+
+
 @app.get("/api/machines")
 def list_machines(user: dict = Depends(require_user)):
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -1142,6 +1188,9 @@ def list_machines(user: dict = Depends(require_user)):
                 ORDER BY last_seen DESC NULLS LAST, id DESC
             """)
             rows = cur.fetchall()
+            fleet_versions = [extract_viaunix_version(r["os_version"] or "") for r in rows]
+            latest_ver, latest_src = get_latest_viaunix_version(fleet_versions)
+            _reconcile_stale_upgrades(cur, rows, latest_ver, now)
             cur.execute("""
                 SELECT DISTINCT ON (machine_id) machine_id, id, status, created_at, finished_at
                 FROM commands
@@ -1150,9 +1199,6 @@ def list_machines(user: dict = Depends(require_user)):
             """)
             upg_map = {r["machine_id"]: r for r in cur.fetchall()}
             auto_cfg = get_auto_update_settings(cur)
-
-    fleet_versions = [extract_viaunix_version(r["os_version"] or "") for r in rows]
-    latest_ver, latest_src = get_latest_viaunix_version(fleet_versions)
 
     out = []
     for r in rows:
@@ -1166,7 +1212,7 @@ def list_machines(user: dict = Depends(require_user)):
         if upg:
             if upg["status"] in ("pending", "running"):
                 upg_status = upg["status"]
-            elif upg["status"] == "failed" and upg["finished_at"] and (now - upg["finished_at"]).total_seconds() <= 900:
+            elif outdated and upg["status"] == "failed" and upg["finished_at"] and (now - upg["finished_at"]).total_seconds() <= 900:
                 upg_status = "failed"
 
         item = dict(r)
@@ -1601,6 +1647,7 @@ def upgrade_all_machines(body: UpgradeAllBody, request: Request, user: dict = De
             rows = cur.fetchall()
             fleet_vers = [extract_viaunix_version(r["os_version"] or "") for r in rows]
             latest_ver, _src = get_latest_viaunix_version(fleet_vers)
+            _reconcile_stale_upgrades(cur, rows, latest_ver, now)
 
             cur.execute("SELECT DISTINCT machine_id FROM commands WHERE action='apt_upgrade' AND status IN ('pending', 'running')")
             busy_ids = {r["machine_id"] for r in cur.fetchall()}
