@@ -967,6 +967,144 @@
   }
   .perm-check strong { display: block; font-size: 12.5px; color: var(--text); }
   .perm-check span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; line-height: 1.35; }
+
+  /* Version & Fleet Update Bar */
+  .ver-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #93c5fd;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    font-variant-numeric: tabular-nums;
+  }
+  .update-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    padding: 13px 16px;
+    margin-bottom: 18px;
+    border-radius: var(--radius);
+    background: linear-gradient(180deg, rgba(16, 33, 59, 0.9), rgba(10, 22, 41, 0.96));
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--ok);
+  }
+  .update-bar.has-outdated { border-left-color: var(--accent); }
+  .update-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .update-bar-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--ok-soft);
+    color: var(--ok);
+    flex-shrink: 0;
+  }
+  .update-bar.has-outdated .update-bar-icon {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .update-bar-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .update-bar-meta {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .update-bar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .switch-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-soft);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .switch-pill:hover { border-color: var(--border-strong); background: rgba(255, 255, 255, 0.06); }
+  .switch-pill.on { border-color: rgba(34, 197, 94, 0.4); background: rgba(34, 197, 94, 0.1); color: #86efac; }
+  .switch-track {
+    width: 30px;
+    height: 16px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.32);
+    position: relative;
+    transition: background 0.18s;
+    flex-shrink: 0;
+  }
+  .switch-track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.18s;
+  }
+  .switch-pill.on .switch-track { background: var(--ok); }
+  .switch-pill.on .switch-track::after { transform: translateX(14px); }
+  .ver-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    vertical-align: middle;
+    margin-left: 4px;
+    white-space: nowrap;
+  }
+  .ver-badge.ok { background: var(--ok-soft); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.28); }
+  .ver-badge.outdated { background: var(--accent-soft); color: #fcd34d; border: 1px solid rgba(255, 159, 26, 0.38); }
+  .ver-badge.updating { background: var(--blue-soft); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+  .ver-badge.failed { background: var(--err-soft); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); cursor: pointer; }
+  .outdated-link {
+    color: #fcd34d;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .outdated-link:hover { color: #fef08a; }
 </style>
 </head>
 <body>
@@ -987,6 +1125,7 @@
     </div>
   </div>
   <div id="userBar" class="header-right hidden">
+    <span id="headerLatestVer" class="ver-pill hidden" title="Versão atual do ViaUnix no repositório">ViaUnix v-</span>
     <button id="liveToggle" class="live-pill" onclick="togglePolling()" title="Pausar ou retomar atualização automática">
       <span class="live-dot"></span>
       <span id="liveLabel">Ao vivo · 5s</span>
@@ -1076,6 +1215,36 @@
       </button>
     </div>
 
+    <div id="updateBar" class="update-bar">
+      <div class="update-bar-left">
+        <div class="update-bar-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        </div>
+        <div>
+          <div class="update-bar-title">
+            <span>Versão atual:</span>
+            <span id="updateLatestLabel" class="ver-pill">Detectando...</span>
+            <span id="updateSourceLabel" class="sub" style="font-weight:500"></span>
+          </div>
+          <div class="update-bar-meta" id="updateSummaryMeta">Verificando versões da frota...</div>
+        </div>
+      </div>
+      <div class="update-bar-actions" id="updateBarActions">
+        <button id="btnUpgradeAll" class="accent sm hidden" onclick="openUpgradeAllModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <span id="btnUpgradeAllLabel">Atualizar todas</span>
+        </button>
+        <button id="autoUpdateToggle" class="switch-pill hidden" type="button" onclick="quickToggleAutoUpdate()" title="Habilitar ou desabilitar atualização automática da frota">
+          <span class="switch-track"></span>
+          <span id="autoUpdateLabel">Auto-update: OFF</span>
+        </button>
+        <button id="btnAutoUpdateConfig" class="ghost sm hidden" onclick="openAutoUpdateModal()" title="Configurar atualização automática">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Config
+        </button>
+      </div>
+    </div>
+
     <div class="nav-bar">
       <div class="tabs">
         <button id="tabMachines" class="active" onclick="showTab('machines')">
@@ -1118,6 +1287,7 @@
           <button class="pill" id="fOn" onclick="setFilter('online')">Online</button>
           <button class="pill" id="fOff" onclick="setFilter('offline')">Offline</button>
           <button class="pill" id="fVpn" onclick="setFilter('vpn')">VPN</button>
+          <button class="pill" id="fOut" onclick="setFilter('outdated')">Desatualizadas</button>
         </div>
 
         <div class="sort-group">
@@ -1282,6 +1452,9 @@ const ICONS = {
 };
 
 let machines = [];
+let latestVersion = '';
+let latestVersionSource = '';
+let autoUpdateCfg = { enabled: false, interval_minutes: 15, window_start: '', window_end: '', updated_by: '', updated_at: null, last_run_at: null, last_run_count: 0 };
 let remoteSessions = [];
 let auditRows = [];
 let portalUsers = [];
@@ -1555,6 +1728,7 @@ function setFilter(f) {
   document.getElementById('fOn').classList.toggle('active', f === 'online');
   document.getElementById('fOff').classList.toggle('active', f === 'offline');
   document.getElementById('fVpn').classList.toggle('active', f === 'vpn');
+  document.getElementById('fOut').classList.toggle('active', f === 'outdated');
   document.getElementById('kpiCardAll').classList.toggle('active', f === 'all');
   document.getElementById('kpiCardOn').classList.toggle('active', f === 'online');
   document.getElementById('kpiCardOff').classList.toggle('active', f === 'offline');
@@ -1697,6 +1871,10 @@ async function loadMachines(silent = false) {
   try {
     const d = await api('/api/machines');
     machines = d.machines || [];
+    latestVersion = d.latest_version || '';
+    latestVersionSource = d.latest_version_source || '';
+    if (d.auto_update) autoUpdateCfg = d.auto_update;
+
     const total = machines.length;
     const on = machines.filter(m => m.online).length;
     const off = total - on;
@@ -1714,9 +1892,78 @@ async function loadMachines(silent = false) {
     document.getElementById('kpiVpnMeta').textContent = `${pctVpn}% das online`;
     document.getElementById('lastSync').textContent = 'Sincronizado às ' + new Date().toLocaleTimeString('pt-BR');
 
+    renderUpdateBar();
     renderMachines();
   } catch (err) {
     if (!silent) toast(err.message, 'err');
+  }
+}
+
+function renderUpdateBar() {
+  const total = machines.length;
+  const online = machines.filter(m => m.online);
+  const outdated = machines.filter(m => m.outdated);
+  const outdatedOnline = outdated.filter(m => m.online);
+  const upgrading = machines.filter(m => m.upgrade_status === 'pending' || m.upgrade_status === 'running');
+  const upToDate = total - outdated.length;
+
+  const headerVer = document.getElementById('headerLatestVer');
+  if (latestVersion) {
+    headerVer.textContent = `ViaUnix v${latestVersion}`;
+    headerVer.classList.remove('hidden');
+  } else {
+    headerVer.classList.add('hidden');
+  }
+
+  const bar = document.getElementById('updateBar');
+  bar.classList.toggle('has-outdated', outdated.length > 0);
+
+  const srcLabels = { repo: 'repositório APT', version_file: 'arquivo VERSION', config: 'configuração', fleet: 'maior da frota' };
+  document.getElementById('updateLatestLabel').textContent = latestVersion ? `ViaUnix v${latestVersion}` : 'Não detectada';
+  document.getElementById('updateSourceLabel').textContent = latestVersionSource ? `(${srcLabels[latestVersionSource] || latestVersionSource})` : '';
+
+  const parts = [];
+  if (total === 0) {
+    parts.push('Nenhuma estação cadastrada');
+  } else if (outdated.length === 0) {
+    parts.push(`<strong style="color:#86efac">${upToDate} de ${total}</strong> atualizadas`);
+  } else {
+    parts.push(`<span>${upToDate} de ${total} atualizadas</span>`);
+    parts.push(`<span class="outdated-link" onclick="setFilter('outdated')">${outdated.length} ${outdated.length === 1 ? 'desatualizada' : 'desatualizadas'} (${outdatedOnline.length} online)</span>`);
+  }
+  if (upgrading.length > 0) {
+    parts.push(`<span style="color:#7dd3fc">· ${upgrading.length} atualizando agora...</span>`);
+  }
+  if (autoUpdateCfg.enabled) {
+    const winTxt = autoUpdateCfg.window_start && autoUpdateCfg.window_end ? ` · janela ${autoUpdateCfg.window_start}–${autoUpdateCfg.window_end}` : '';
+    parts.push(`<span style="color:#86efac">· Auto-update a cada ${autoUpdateCfg.interval_minutes}min${winTxt}</span>`);
+  }
+  document.getElementById('updateSummaryMeta').innerHTML = parts.join(' · ');
+
+  const fOutBtn = document.getElementById('fOut');
+  fOutBtn.textContent = outdated.length > 0 ? `Desatualizadas (${outdated.length})` : 'Desatualizadas';
+
+  const canCmd = hasPerm('can_commands');
+  const btnAll = document.getElementById('btnUpgradeAll');
+  const toggleBtn = document.getElementById('autoUpdateToggle');
+  const cfgBtn = document.getElementById('btnAutoUpdateConfig');
+  btnAll.classList.toggle('hidden', !canCmd);
+  toggleBtn.classList.toggle('hidden', !canCmd);
+  cfgBtn.classList.toggle('hidden', !canCmd);
+
+  if (canCmd) {
+    if (outdatedOnline.length > 0) {
+      btnAll.className = 'accent sm';
+      document.getElementById('btnUpgradeAllLabel').textContent = `Atualizar todas (${outdatedOnline.length})`;
+      btnAll.disabled = false;
+    } else {
+      btnAll.className = 'ghost sm';
+      document.getElementById('btnUpgradeAllLabel').textContent = online.length > 0 ? `Atualizar pacotes (${online.length} online)` : 'Atualizar todas';
+      btnAll.disabled = online.length === 0;
+    }
+
+    toggleBtn.classList.toggle('on', Boolean(autoUpdateCfg.enabled));
+    document.getElementById('autoUpdateLabel').textContent = autoUpdateCfg.enabled ? 'Auto-update: ON' : 'Auto-update: OFF';
   }
 }
 
@@ -1733,6 +1980,7 @@ function renderMachines() {
     if (statusFilter === 'online' && !m.online) return false;
     if (statusFilter === 'offline' && m.online) return false;
     if (statusFilter === 'vpn' && !(m.online && m.vpn_ip)) return false;
+    if (statusFilter === 'outdated' && !m.outdated) return false;
     if (!q) return true;
     return [
       m.hostname, m.display_name, m.notes, m.usuario, m.logged_user,
@@ -1758,6 +2006,28 @@ function renderMachines() {
     const hasAlias = Boolean((m.display_name || '').trim());
     const userLabel = m.logged_user || '';
     const userInitial = userLabel ? userLabel[0].toUpperCase() : '?';
+    const isUpgrading = m.upgrade_status === 'pending' || m.upgrade_status === 'running';
+
+    let verBadgeHtml = '';
+    if (isUpgrading) {
+      verBadgeHtml = `<span class="ver-badge updating" title="Atualização APT em andamento">${m.upgrade_status === 'running' ? 'Atualizando...' : 'Na fila...'}</span>`;
+    } else if (m.upgrade_status === 'failed') {
+      verBadgeHtml = `<span class="ver-badge failed" onclick="event.stopPropagation();openHistory(${m.id})" title="Última atualização falhou — clique para ver log">Falha APT</span>`;
+    } else if (m.outdated && latestVersion) {
+      const fromVer = m.viaunix_version ? `${m.viaunix_version} → ${latestVersion}` : `→ ${latestVersion}`;
+      verBadgeHtml = `<span class="ver-badge outdated" title="Estação desatualizada (atual: v${esc(latestVersion)})">Desatualizada · ${esc(fromVer)}</span>`;
+    } else if (m.viaunix_version && latestVersion) {
+      verBadgeHtml = `<span class="ver-badge ok" title="Estação na versão atual">v${esc(m.viaunix_version)} ✓</span>`;
+    }
+
+    let quickUpgradeBtn = '';
+    if (hasPerm('can_commands') && (m.outdated || isUpgrading)) {
+      if (isUpgrading) {
+        quickUpgradeBtn = `<button class="sm ghost" disabled title="Atualização já está em andamento"><span class="spinner" style="width:12px;height:12px"></span> Atualizando</button>`;
+      } else {
+        quickUpgradeBtn = `<button class="sm" ${m.online ? '' : 'disabled'} onclick="quickUpgrade(${m.id})" title="${m.online ? 'Atualizar estação para v' + esc(latestVersion || 'mais recente') + ' (apt upgrade)' : 'Estação offline'}">${ICONS.refresh} Atualizar</button>`;
+      }
+    }
 
     return `
       <tr>
@@ -1769,6 +2039,7 @@ function renderMachines() {
           <div class="station-title" onclick="openDetailsModal(${m.id})" title="Ver detalhes e editar apelido">
             <span>${esc(hasAlias ? m.display_name : m.hostname)}</span>
             ${hasAlias ? `<span class="host-chip mono">${esc(m.hostname)}</span>` : ''}
+            ${verBadgeHtml}
           </div>
           <div class="sub" style="margin-top:2px">${esc(m.os_version || 'ViaUnix')} · Uptime: <span class="num-tab">${fmtUptime(m.uptime_sec)}</span></div>
           ${m.notes ? `<div class="note-snippet" title="${esc(m.notes)}">📝 ${esc(m.notes)}</div>` : ''}
@@ -1803,6 +2074,7 @@ function renderMachines() {
         </td>
         <td>
           <div class="actions">
+            ${quickUpgradeBtn}
             ${hasPerm('can_remote') ? `<button class="sm ok" ${m.online ? '' : 'disabled'} onclick="openRemoteModal(${m.id})" title="Solicitar acesso remoto auditado">${ICONS.monitor} Remoto</button>` : ''}
             ${hasPerm('can_vault') ? `<button class="sm accent" onclick="reveal(${m.id})" title="Abrir cofre de senhas">${ICONS.key} Cofre</button>` : ''}
             <button class="sm ghost icon-btn" onclick="openActionMenu(event, ${m.id})" title="Mais ações">
@@ -1813,6 +2085,244 @@ function renderMachines() {
       </tr>
     `;
   }).join('');
+}
+
+/* --- Atualização rápida, em massa e automática --- */
+async function quickUpgrade(id) {
+  const m = getMachine(id);
+  if (!m) return;
+  if (!m.online) {
+    toast('A estação está offline no momento.', 'warn');
+    return;
+  }
+  try {
+    const res = await api(`/api/machines/${id}/command`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'apt_upgrade' }),
+    });
+    m.upgrade_status = res.status || 'pending';
+    renderUpdateBar();
+    renderMachines();
+    if (res.already_queued) {
+      toast(`${m.display_name || m.hostname} já está com atualização em andamento (#${res.command_id}).`, 'warn');
+    } else {
+      toast(`Atualização enviada para ${m.display_name || m.hostname} (#${res.command_id}).`, 'ok');
+    }
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function openUpgradeAllModal() {
+  const online = machines.filter(m => m.online);
+  const outdatedOnline = machines.filter(m => m.online && m.outdated && m.upgrade_status !== 'pending' && m.upgrade_status !== 'running');
+  const outdatedOffline = machines.filter(m => !m.online && m.outdated);
+  const busy = machines.filter(m => m.upgrade_status === 'pending' || m.upgrade_status === 'running');
+  const defaultOnlyOutdated = outdatedOnline.length > 0;
+
+  openModal(`
+    <div class="modal-head">
+      <div>
+        <h3>${ICONS.refresh} Atualizar Frota ViaUnix</h3>
+        <div class="sub" style="margin-top:3px">Versão atual: <strong style="color:var(--text)">${esc(latestVersion ? 'ViaUnix v' + latestVersion : 'mais recente do repositório')}</strong></div>
+      </div>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <div class="info-grid" style="margin-top:12px">
+      <div class="info-item"><div class="k">Desatualizadas (online)</div><div class="v" style="color:var(--accent)">${outdatedOnline.length}</div></div>
+      <div class="info-item"><div class="k">Total online</div><div class="v" style="color:var(--ok)">${online.length}</div></div>
+      <div class="info-item"><div class="k">Já atualizando</div><div class="v">${busy.length}</div></div>
+      <div class="info-item"><div class="k">Desatualizadas offline</div><div class="v">${outdatedOffline.length}</div></div>
+    </div>
+
+    <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
+      <label class="perm-check" style="margin-top:0">
+        <input type="radio" name="upgScope" value="outdated" ${defaultOnlyOutdated ? 'checked' : ''} ${outdatedOnline.length === 0 ? 'disabled' : ''}>
+        <div>
+          <strong>Somente estações desatualizadas (${outdatedOnline.length} online)</strong>
+          <span>Executa <span class="mono">apt update &amp;&amp; apt upgrade</span> apenas nas estações abaixo da v${esc(latestVersion || 'atual')}.</span>
+        </div>
+      </label>
+      <label class="perm-check" style="margin-top:0">
+        <input type="radio" name="upgScope" value="all" ${!defaultOnlyOutdated ? 'checked' : ''}>
+        <div>
+          <strong>Todas as estações online (${online.length})</strong>
+          <span>Atualiza pacotes APT em todas as estações online (útil para pacotes individuais e correções de segurança Debian).</span>
+        </div>
+      </label>
+    </div>
+
+    <div class="callout" style="margin-top:12px">
+      A atualização roda em segundo plano sem reiniciar a máquina nem derrubar a sessão do usuário. Estações que já estiverem atualizando serão ignoradas automaticamente.
+    </div>
+
+    <div class="modal-footer">
+      <button class="ghost" onclick="closeModal()">Cancelar</button>
+      <button id="confirmUpgradeAllBtn" class="accent" ${online.length === 0 ? 'disabled' : ''} onclick="runUpgradeAll()">
+        ${ICONS.refresh} Iniciar atualização
+      </button>
+    </div>
+  `);
+}
+
+async function runUpgradeAll() {
+  const scopeEl = document.querySelector('input[name="upgScope"]:checked');
+  const onlyOutdated = scopeEl ? scopeEl.value === 'outdated' : true;
+  const btn = document.getElementById('confirmUpgradeAllBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/api/updates/upgrade-all', {
+      method: 'POST',
+      body: JSON.stringify({ only_outdated: onlyOutdated }),
+    });
+    closeModal();
+    if (res.queued > 0) {
+      toast(`Atualização enfileirada em ${res.queued} ${res.queued === 1 ? 'estação' : 'estações'}!`, 'ok');
+    } else {
+      toast('Nenhuma estação elegível para atualizar agora (todas atualizadas, offline ou já em andamento).', 'warn');
+    }
+    await loadMachines(true);
+  } catch (err) {
+    toast(err.message, 'err');
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function quickToggleAutoUpdate() {
+  const nextEnabled = !Boolean(autoUpdateCfg.enabled);
+  const toggleBtn = document.getElementById('autoUpdateToggle');
+  if (toggleBtn) toggleBtn.disabled = true;
+  try {
+    const res = await api('/api/updates/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        enabled: nextEnabled,
+        interval_minutes: autoUpdateCfg.interval_minutes || 15,
+        window_start: autoUpdateCfg.window_start || '',
+        window_end: autoUpdateCfg.window_end || '',
+        run_now: nextEnabled,
+      }),
+    });
+    if (res.auto_update) autoUpdateCfg = res.auto_update;
+    renderUpdateBar();
+    if (nextEnabled) {
+      const q = res.cycle && res.cycle.queued ? res.cycle.queued : 0;
+      toast(q > 0
+        ? `Atualização automática ativada! ${q} ${q === 1 ? 'estação enfileirada' : 'estações enfileiradas'} agora.`
+        : 'Atualização automática da frota ativada.', 'ok');
+      await loadMachines(true);
+    } else {
+      toast('Atualização automática da frota desativada.', 'warn');
+    }
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    if (toggleBtn) toggleBtn.disabled = false;
+  }
+}
+
+function openAutoUpdateModal() {
+  const cfg = autoUpdateCfg || {};
+  const intervalOpts = [
+    [5, 'A cada 5 minutos'],
+    [15, 'A cada 15 minutos (Recomendado)'],
+    [30, 'A cada 30 minutos'],
+    [60, 'A cada 1 hora'],
+    [120, 'A cada 2 horas'],
+    [360, 'A cada 6 horas'],
+    [720, 'A cada 12 horas'],
+    [1440, '1 vez por dia (24h)'],
+  ];
+  const curInt = Number(cfg.interval_minutes || 15);
+  const optionsHtml = intervalOpts.map(([val, lbl]) => `<option value="${val}" ${curInt === val ? 'selected' : ''}>${lbl}</option>`).join('');
+  const lastRunTxt = cfg.last_run_at ? `${fmtDate(cfg.last_run_at)} (${cfg.last_run_count || 0} enfileiradas)` : 'Ainda não executou';
+  const updatedTxt = cfg.updated_at ? `${fmtDate(cfg.updated_at)} por ${esc(cfg.updated_by || '-')}` : 'Padrão inicial';
+
+  openModal(`
+    <div class="modal-head">
+      <div>
+        <h3>${ICONS.refresh} Atualização Automática da Frota</h3>
+        <div class="sub" style="margin-top:3px">Mantém todas as estações online na versão atual (${esc(latestVersion ? 'v' + latestVersion : 'repositório APT')})</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <form onsubmit="saveAutoUpdateSettings(event)">
+      <label class="perm-check" style="margin-top:10px">
+        <input type="checkbox" id="auEnabled" ${cfg.enabled ? 'checked' : ''}>
+        <div>
+          <strong>Habilitar atualização automática de todas as estações</strong>
+          <span>Quando uma nova versão do ViaUnix for publicada no repositório APT, o Manager envia <span class="mono">apt upgrade</span> automaticamente para as estações online desatualizadas.</span>
+        </div>
+      </label>
+
+      <label for="auInterval">Frequência de verificação</label>
+      <select id="auInterval">${optionsHtml}</select>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div>
+          <label for="auWinStart">Janela permitida — Início (opcional)</label>
+          <input id="auWinStart" type="time" value="${esc(cfg.window_start || '')}">
+        </div>
+        <div>
+          <label for="auWinEnd">Janela permitida — Fim (opcional)</label>
+          <input id="auWinEnd" type="time" value="${esc(cfg.window_end || '')}">
+        </div>
+      </div>
+      <div class="sub" style="margin-top:5px">Deixe os horários em branco para permitir atualização automática em qualquer horário.</div>
+
+      <label class="perm-check" style="margin-top:12px">
+        <input type="checkbox" id="auRunNow" checked>
+        <div>
+          <strong>Verificar e atualizar agora ao salvar</strong>
+          <span>Se estiver habilitado e dentro da janela de horário, enfileira imediatamente as estações desatualizadas.</span>
+        </div>
+      </label>
+
+      <div class="info-grid" style="margin-top:14px">
+        <div class="info-item"><div class="k">Última verificação automática</div><div class="v" style="font-size:12px">${lastRunTxt}</div></div>
+        <div class="info-item"><div class="k">Última alteração</div><div class="v" style="font-size:12px">${updatedTxt}</div></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="ghost" onclick="closeModal()">Cancelar</button>
+        <button id="saveAuBtn" type="submit" class="accent">Salvar configuração</button>
+      </div>
+    </form>
+  `);
+}
+
+async function saveAutoUpdateSettings(e) {
+  e.preventDefault();
+  const btn = document.getElementById('saveAuBtn');
+  if (btn) btn.disabled = true;
+  const enabled = document.getElementById('auEnabled').checked;
+  const interval_minutes = Number(document.getElementById('auInterval').value || 15);
+  const window_start = (document.getElementById('auWinStart').value || '').trim();
+  const window_end = (document.getElementById('auWinEnd').value || '').trim();
+  const run_now = document.getElementById('auRunNow').checked;
+
+  try {
+    const res = await api('/api/updates/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled, interval_minutes, window_start, window_end, run_now }),
+    });
+    if (res.auto_update) autoUpdateCfg = res.auto_update;
+    closeModal();
+    renderUpdateBar();
+    if (enabled && res.cycle && res.cycle.queued > 0) {
+      toast(`Configuração salva! ${res.cycle.queued} ${res.cycle.queued === 1 ? 'estação enfileirada' : 'estações enfileiradas'} agora.`, 'ok');
+    } else if (enabled && res.cycle && res.cycle.reason === 'outside_window') {
+      toast('Atualização automática salva (aguardando a janela de horário configurada).', 'ok');
+    } else {
+      toast(enabled ? 'Atualização automática ativada e salva.' : 'Atualização automática desativada.', enabled ? 'ok' : 'warn');
+    }
+    await loadMachines(true);
+  } catch (err) {
+    toast(err.message, 'err');
+    if (btn) btn.disabled = false;
+  }
 }
 
 /* --- Menu flutuante de ações por estação --- */

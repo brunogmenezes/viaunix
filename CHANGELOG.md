@@ -5,6 +5,13 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Adicionado
+- `manager/`: painel de controle de versões e atualizações da frota:
+  - Detecção automática da versão atual publicada do ViaUnix (`viaunix-release` no repositório APT local `/var/www/html/viaunix/apt/.../Packages`, com fallback para `VERSION` e maior versão da frota), exibida no cabeçalho e na barra de atualizações.
+  - Identificação visual por estação (`vX.Y.Z ✓`, `Desatualizada · X → Y`, `Atualizando...` ou `Falha APT`), filtro **Desatualizadas** e botão rápido de 1 clique **Atualizar** diretamente na linha da estação.
+  - Botão **Atualizar todas** (`POST /api/updates/upgrade-all`) para atualizar em lote todas as estações online desatualizadas (ou todas as online), evitando duplicidade quando já há `apt_upgrade` em fila/execução.
+  - **Atualização automática da frota** (`GET/PUT /api/updates/settings`, tabela `app_settings` e worker em background): toggle rápido ON/OFF na tela principal + modal de configuração com frequência (5 min a 24h), janela de horário opcional, cooldown anti-loop e auditoria completa (`auto_update_config` / `cmd:apt_upgrade_auto`).
+
 ## [1.2.13] - 2026-12-05
 
 ### Corrigido

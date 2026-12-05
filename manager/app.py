@@ -13,11 +13,13 @@ import asyncio
 import base64
 import csv
 import datetime
+import gzip
 import hashlib
 import hmac
 import io
 import json
 import os
+import re
 import secrets
 import time
 import urllib.error
@@ -51,6 +53,9 @@ def load_config() -> dict:
         "LOCAL_ADMIN_USER": "admin",
         "LOCAL_ADMIN_HASH": "",
         "RUSTDESK_SERVER": "172.16.152.2",
+        "REPO_PACKAGES_PATH": "/var/www/html/viaunix/apt/dists/trixie/main/binary-amd64/Packages",
+        "VERSION_FILE": "/opt/viaunix/VERSION",
+        "CURRENT_VERSION": "",
     }
     if os.path.isfile(CONF_PATH):
         with open(CONF_PATH, "r", encoding="utf-8") as f:
@@ -258,6 +263,13 @@ def init_db() -> None:
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
                 );
+
+                CREATE TABLE IF NOT EXISTS app_settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL DEFAULT '',
+                    updated_by TEXT NOT NULL DEFAULT '',
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
             """)
             # Garante que os administradores iniciais de ADMIN_USERS existam na tabela portal_users
             for raw_u in CFG.get("ADMIN_USERS", "").split(","):
@@ -400,9 +412,282 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+_VERSION_CACHE: dict = {"ts": 0.0, "version": "", "source": ""}
+
+
+def extract_viaunix_version(os_version: str) -> str:
+    if not os_version:
+        return ""
+    m = re.search(r"ViaUnix\s+(\d+(?:\.\d+)+)", os_version, re.IGNORECASE)
+    return m.group(1) if m else ""
+
+
+def parse_version_tuple(version_str: str) -> tuple[int, ...]:
+    if not version_str:
+        return ()
+    parts = []
+    for p in version_str.strip().split("."):
+        m = re.match(r"^(\d+)", p)
+        if not m:
+            break
+        parts.append(int(m.group(1)))
+    return tuple(parts)
+
+
+def is_version_outdated(station_ver: str, latest_ver: str) -> bool:
+    if not latest_ver:
+        return False
+    if not station_ver:
+        return True
+    s_t = parse_version_tuple(station_ver)
+    l_t = parse_version_tuple(latest_ver)
+    if not s_t or not l_t:
+        return False
+    return s_t < l_t
+
+
+def _read_version_from_packages(path: str) -> str:
+    if not path:
+        return ""
+    candidates = [path]
+    if not path.endswith(".gz"):
+        candidates.append(path + ".gz")
+    for p in candidates:
+        if not os.path.isfile(p):
+            continue
+        try:
+            opener = gzip.open if p.endswith(".gz") else open
+            with opener(p, "rt", encoding="utf-8", errors="ignore") as f:
+                in_pkg = False
+                best_ver = ""
+                for raw in f:
+                    line = raw.strip()
+                    if not line:
+                        in_pkg = False
+                        continue
+                    if line.startswith("Package:"):
+                        in_pkg = (line.split(":", 1)[1].strip() == "viaunix-release")
+                    elif in_pkg and line.startswith("Version:"):
+                        v = line.split(":", 1)[1].strip()
+                        if v and (not best_ver or parse_version_tuple(v) > parse_version_tuple(best_ver)):
+                            best_ver = v
+                if best_ver:
+                    return best_ver
+        except OSError:
+            continue
+    return ""
+
+
+def get_latest_viaunix_version(fleet_versions: Optional[list[str]] = None) -> tuple[str, str]:
+    """Detecta a versao atual do ViaUnix (override config > repositorio APT > arquivo VERSION > frota)."""
+    override = CFG.get("CURRENT_VERSION", "").strip()
+    if override:
+        return override, "config"
+
+    now = time.monotonic()
+    if now - _VERSION_CACHE["ts"] < 15.0 and _VERSION_CACHE["version"]:
+        return _VERSION_CACHE["version"], _VERSION_CACHE["source"]
+
+    repo_paths = [
+        CFG.get("REPO_PACKAGES_PATH", "").strip(),
+        "/var/www/html/viaunix/apt/dists/trixie/main/binary-amd64/Packages",
+        "/var/www/html/viaunix/apt/dists/trixie/main/binary-all/Packages",
+        "/srv/viaunix-repo/dists/trixie/main/binary-amd64/Packages",
+    ]
+    for rp in repo_paths:
+        v = _read_version_from_packages(rp)
+        if v:
+            _VERSION_CACHE.update({"ts": now, "version": v, "source": "repo"})
+            return v, "repo"
+
+    ver_files = [
+        CFG.get("VERSION_FILE", "").strip(),
+        "/opt/viaunix/VERSION",
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "VERSION"),
+    ]
+    for vf in ver_files:
+        if vf and os.path.isfile(vf):
+            try:
+                v = open(vf, "r", encoding="utf-8").read().strip().splitlines()[0].strip()
+                if parse_version_tuple(v):
+                    _VERSION_CACHE.update({"ts": now, "version": v, "source": "version_file"})
+                    return v, "version_file"
+            except (OSError, IndexError):
+                pass
+
+    if fleet_versions:
+        valid = [v for v in fleet_versions if parse_version_tuple(v)]
+        if valid:
+            best = max(valid, key=parse_version_tuple)
+            return best, "fleet"
+
+    return "", ""
+
+
+def get_auto_update_settings(cur=None) -> dict:
+    defaults = {
+        "enabled": False,
+        "interval_minutes": 15,
+        "window_start": "",
+        "window_end": "",
+        "updated_by": "",
+        "updated_at": None,
+        "last_run_at": None,
+        "last_run_count": 0,
+    }
+    rows = {}
+    meta_by = ""
+    meta_at = None
+    if cur is None:
+        with db_conn() as conn:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as c:
+                c.execute("SELECT key, value, updated_by, updated_at FROM app_settings WHERE key LIKE 'auto_update_%'")
+                for r in c.fetchall():
+                    rows[r["key"]] = r
+    else:
+        cur.execute("SELECT key, value, updated_by, updated_at FROM app_settings WHERE key LIKE 'auto_update_%'")
+        for r in cur.fetchall():
+            rows[r["key"]] = r
+
+    if "auto_update_enabled" in rows:
+        defaults["enabled"] = rows["auto_update_enabled"]["value"].lower() in ("1", "true", "yes", "on")
+        meta_by = rows["auto_update_enabled"]["updated_by"] or ""
+        meta_at = rows["auto_update_enabled"]["updated_at"]
+    if "auto_update_interval_min" in rows:
+        try:
+            defaults["interval_minutes"] = max(5, min(1440, int(rows["auto_update_interval_min"]["value"])))
+        except ValueError:
+            pass
+    if "auto_update_window_start" in rows:
+        defaults["window_start"] = rows["auto_update_window_start"]["value"].strip()
+    if "auto_update_window_end" in rows:
+        defaults["window_end"] = rows["auto_update_window_end"]["value"].strip()
+    if "auto_update_last_run_at" in rows and rows["auto_update_last_run_at"]["value"]:
+        defaults["last_run_at"] = rows["auto_update_last_run_at"]["value"]
+    if "auto_update_last_run_count" in rows:
+        try:
+            defaults["last_run_count"] = int(rows["auto_update_last_run_count"]["value"])
+        except ValueError:
+            pass
+    defaults["updated_by"] = meta_by
+    defaults["updated_at"] = meta_at.isoformat() if meta_at else None
+    return defaults
+
+
+def _set_setting(cur, key: str, value: str, actor: str) -> None:
+    cur.execute(
+        """
+        INSERT INTO app_settings (key, value, updated_by, updated_at)
+        VALUES (%s, %s, %s, NOW())
+        ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=NOW()
+        """,
+        (key, str(value), actor),
+    )
+
+
+def _in_time_window(start_str: str, end_str: str, now_local: Optional[datetime.datetime] = None) -> bool:
+    if not start_str or not end_str:
+        return True
+    try:
+        sh, sm = [int(x) for x in start_str.split(":", 1)]
+        eh, em = [int(x) for x in end_str.split(":", 1)]
+    except ValueError:
+        return True
+    now_dt = now_local or datetime.datetime.now()
+    cur_min = now_dt.hour * 60 + now_dt.minute
+    start_min = sh * 60 + sm
+    end_min = eh * 60 + em
+    if start_min <= end_min:
+        return start_min <= cur_min <= end_min
+    return cur_min >= start_min or cur_min <= end_min
+
+
+def run_auto_update_cycle(force_now: bool = False) -> dict:
+    """Verifica estacoes online desatualizadas e enfileira apt_upgrade automaticamente."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cfg = get_auto_update_settings(cur)
+            if not cfg["enabled"]:
+                return {"ran": False, "reason": "disabled", "queued": 0}
+            if not _in_time_window(cfg["window_start"], cfg["window_end"]):
+                return {"ran": False, "reason": "outside_window", "queued": 0}
+
+            if not force_now and cfg["last_run_at"]:
+                try:
+                    last_dt = datetime.datetime.fromisoformat(cfg["last_run_at"])
+                    if last_dt.tzinfo is None:
+                        last_dt = last_dt.replace(tzinfo=datetime.timezone.utc)
+                    if (now - last_dt).total_seconds() < cfg["interval_minutes"] * 60:
+                        return {"ran": False, "reason": "interval_wait", "queued": 0}
+                except ValueError:
+                    pass
+
+            cur.execute("SELECT id, hostname, os_version, last_seen FROM machines ORDER BY id ASC")
+            rows = cur.fetchall()
+            fleet_vers = [extract_viaunix_version(r["os_version"] or "") for r in rows]
+            latest_ver, _src = get_latest_viaunix_version(fleet_vers)
+            if not latest_ver:
+                return {"ran": False, "reason": "no_latest_version", "queued": 0}
+
+            # Evita enfileirar se ja existe apt_upgrade pendente/rodando ou recem-finalizado (cooldown)
+            cooldown_min = max(15, cfg["interval_minutes"])
+            cur.execute(
+                """
+                SELECT DISTINCT machine_id FROM commands
+                WHERE action='apt_upgrade'
+                  AND (
+                    status IN ('pending', 'running')
+                    OR finished_at > NOW() - (%s || ' minutes')::INTERVAL
+                  )
+                """,
+                (str(cooldown_min),),
+            )
+            busy_ids = {r["machine_id"] for r in cur.fetchall()}
+
+            queued_hosts: list[str] = []
+            for r in rows:
+                ls = r["last_seen"]
+                online = bool(ls and (now - ls).total_seconds() <= 30)
+                if not online or r["id"] in busy_ids:
+                    continue
+                st_ver = extract_viaunix_version(r["os_version"] or "")
+                if not is_version_outdated(st_ver, latest_ver):
+                    continue
+                cur.execute(
+                    "INSERT INTO commands (machine_id, action, payload, requested_by) VALUES (%s, 'apt_upgrade', '', 'auto-update')",
+                    (r["id"],),
+                )
+                queued_hosts.append(r["hostname"])
+
+            _set_setting(cur, "auto_update_last_run_at", now.isoformat(), "auto-update")
+            _set_setting(cur, "auto_update_last_run_count", str(len(queued_hosts)), "auto-update")
+            if queued_hosts:
+                add_audit(
+                    cur,
+                    "auto-update",
+                    "cmd:apt_upgrade_auto",
+                    ",".join(queued_hosts[:5]) + ("..." if len(queued_hosts) > 5 else ""),
+                    "127.0.0.1",
+                    f"{len(queued_hosts)} estacao(oes) para v{latest_ver}: {', '.join(queued_hosts[:10])}",
+                )
+    return {"ran": True, "queued": len(queued_hosts), "hostnames": queued_hosts, "latest_version": latest_ver}
+
+
+async def _auto_update_loop() -> None:
+    await asyncio.sleep(20)
+    while True:
+        try:
+            await asyncio.to_thread(run_auto_update_cycle, False)
+        except Exception as exc:
+            print(f"[viaunix-manager] erro no loop auto-update: {exc}", flush=True)
+        await asyncio.sleep(60)
+
+
 @app.on_event("startup")
-def on_startup() -> None:
+async def on_startup() -> None:
     init_db()
+    asyncio.create_task(_auto_update_loop())
 
 
 # --- Schemas ---
@@ -468,6 +753,18 @@ class RemoteRespondBody(BaseModel):
 class MachineUpdateBody(BaseModel):
     display_name: Optional[str] = None
     notes: Optional[str] = None
+
+
+class UpgradeAllBody(BaseModel):
+    only_outdated: bool = True
+
+
+class AutoUpdateSettingsBody(BaseModel):
+    enabled: bool
+    interval_minutes: int = 15
+    window_start: str = ""
+    window_end: str = ""
+    run_now: bool = False
 
 
 class PortalUserCreateBody(BaseModel):
@@ -845,17 +1142,47 @@ def list_machines(user: dict = Depends(require_user)):
                 ORDER BY last_seen DESC NULLS LAST, id DESC
             """)
             rows = cur.fetchall()
+            cur.execute("""
+                SELECT DISTINCT ON (machine_id) machine_id, id, status, created_at, finished_at
+                FROM commands
+                WHERE action='apt_upgrade'
+                ORDER BY machine_id, id DESC
+            """)
+            upg_map = {r["machine_id"]: r for r in cur.fetchall()}
+            auto_cfg = get_auto_update_settings(cur)
+
+    fleet_versions = [extract_viaunix_version(r["os_version"] or "") for r in rows]
+    latest_ver, latest_src = get_latest_viaunix_version(fleet_versions)
 
     out = []
     for r in rows:
         ls = r["last_seen"]
         online = bool(ls and (now - ls).total_seconds() <= 30)
+        st_ver = extract_viaunix_version(r["os_version"] or "")
+        outdated = is_version_outdated(st_ver, latest_ver)
+
+        upg = upg_map.get(r["id"])
+        upg_status = ""
+        if upg:
+            if upg["status"] in ("pending", "running"):
+                upg_status = upg["status"]
+            elif upg["status"] == "failed" and upg["finished_at"] and (now - upg["finished_at"]).total_seconds() <= 900:
+                upg_status = "failed"
+
         item = dict(r)
         item["online"] = online
+        item["viaunix_version"] = st_ver
+        item["outdated"] = outdated
+        item["upgrade_status"] = upg_status
         item["last_seen"] = ls.isoformat() if ls else None
         item["created_at"] = r["created_at"].isoformat() if r["created_at"] else None
         out.append(item)
-    return {"machines": out}
+    return {
+        "machines": out,
+        "latest_version": latest_ver,
+        "latest_version_source": latest_src,
+        "auto_update": auto_cfg,
+    }
 
 
 @app.get("/api/machines/export.csv")
@@ -1241,6 +1568,14 @@ def enqueue_command(machine_id: int, body: CommandCreateBody, request: Request, 
             m = cur.fetchone()
             if not m:
                 raise HTTPException(status_code=404, detail="Maquina nao encontrada")
+            if action == "apt_upgrade":
+                cur.execute(
+                    "SELECT id, status FROM commands WHERE machine_id=%s AND action='apt_upgrade' AND status IN ('pending','running') ORDER BY id DESC LIMIT 1",
+                    (machine_id,),
+                )
+                existing = cur.fetchone()
+                if existing:
+                    return {"ok": True, "command_id": existing["id"], "already_queued": True, "status": existing["status"]}
             cur.execute(
                 "INSERT INTO commands (machine_id, action, payload, requested_by) VALUES (%s, %s, %s, %s) RETURNING id",
                 (machine_id, action, body.payload.strip(), admin),
@@ -1249,6 +1584,116 @@ def enqueue_command(machine_id: int, body: CommandCreateBody, request: Request, 
             details = body.payload.strip()[:120] if action == "shell" else ""
             add_audit(cur, admin, f"cmd:{action}", m["hostname"], client_ip(request), details)
     return {"ok": True, "command_id": cmd_id}
+
+
+@app.post("/api/updates/upgrade-all")
+def upgrade_all_machines(body: UpgradeAllBody, request: Request, user: dict = Depends(require_perm("can_commands"))):
+    admin = user["username"]
+    now = datetime.datetime.now(datetime.timezone.utc)
+    queued_hosts: list[str] = []
+    skipped_busy = 0
+    skipped_offline = 0
+    skipped_current = 0
+
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT id, hostname, os_version, last_seen FROM machines ORDER BY hostname ASC")
+            rows = cur.fetchall()
+            fleet_vers = [extract_viaunix_version(r["os_version"] or "") for r in rows]
+            latest_ver, _src = get_latest_viaunix_version(fleet_vers)
+
+            cur.execute("SELECT DISTINCT machine_id FROM commands WHERE action='apt_upgrade' AND status IN ('pending', 'running')")
+            busy_ids = {r["machine_id"] for r in cur.fetchall()}
+
+            for r in rows:
+                ls = r["last_seen"]
+                online = bool(ls and (now - ls).total_seconds() <= 30)
+                st_ver = extract_viaunix_version(r["os_version"] or "")
+                outdated = is_version_outdated(st_ver, latest_ver)
+
+                if body.only_outdated and not outdated:
+                    skipped_current += 1
+                    continue
+                if not online:
+                    skipped_offline += 1
+                    continue
+                if r["id"] in busy_ids:
+                    skipped_busy += 1
+                    continue
+
+                cur.execute(
+                    "INSERT INTO commands (machine_id, action, payload, requested_by) VALUES (%s, 'apt_upgrade', '', %s)",
+                    (r["id"], admin),
+                )
+                queued_hosts.append(r["hostname"])
+
+            if queued_hosts:
+                scope = "somente desatualizadas" if body.only_outdated else "todas online"
+                add_audit(
+                    cur,
+                    admin,
+                    "cmd:apt_upgrade_all",
+                    ",".join(queued_hosts[:5]) + ("..." if len(queued_hosts) > 5 else ""),
+                    client_ip(request),
+                    f"{len(queued_hosts)} estacao(oes) ({scope}, alvo v{latest_ver or '?'}): {', '.join(queued_hosts[:15])}",
+                )
+
+    return {
+        "ok": True,
+        "queued": len(queued_hosts),
+        "skipped_busy": skipped_busy,
+        "skipped_offline": skipped_offline,
+        "skipped_current": skipped_current,
+        "hostnames": queued_hosts,
+        "latest_version": latest_ver,
+    }
+
+
+@app.get("/api/updates/settings")
+def get_updates_settings_api(user: dict = Depends(require_user)):
+    latest_ver, latest_src = get_latest_viaunix_version()
+    return {
+        "latest_version": latest_ver,
+        "latest_version_source": latest_src,
+        "auto_update": get_auto_update_settings(),
+    }
+
+
+@app.put("/api/updates/settings")
+def update_auto_update_settings(body: AutoUpdateSettingsBody, request: Request, user: dict = Depends(require_perm("can_commands"))):
+    admin = user["username"]
+    interval = max(5, min(1440, int(body.interval_minutes)))
+    w_start = body.window_start.strip()
+    w_end = body.window_end.strip()
+    hhmm = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    if (w_start and not hhmm.match(w_start)) or (w_end and not hhmm.match(w_end)):
+        raise HTTPException(status_code=400, detail="Horario invalido. Use o formato HH:MM (ex: 08:00).")
+    if bool(w_start) != bool(w_end):
+        raise HTTPException(status_code=400, detail="Informe horario inicial e final ou deixe ambos em branco.")
+
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            _set_setting(cur, "auto_update_enabled", "true" if body.enabled else "false", admin)
+            _set_setting(cur, "auto_update_interval_min", str(interval), admin)
+            _set_setting(cur, "auto_update_window_start", w_start, admin)
+            _set_setting(cur, "auto_update_window_end", w_end, admin)
+            window_desc = f"{w_start}-{w_end}" if w_start else "qualquer horario"
+            add_audit(
+                cur,
+                admin,
+                "auto_update_config",
+                "frota",
+                client_ip(request),
+                f"ativo={'sim' if body.enabled else 'nao'} intervalo={interval}min janela={window_desc}",
+            )
+            cfg = get_auto_update_settings(cur)
+
+    cycle_res = None
+    if body.enabled and body.run_now:
+        cycle_res = run_auto_update_cycle(force_now=True)
+        cfg = get_auto_update_settings()
+
+    return {"ok": True, "auto_update": cfg, "cycle": cycle_res}
 
 
 @app.get("/api/machines/{machine_id}/commands")
