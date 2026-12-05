@@ -82,7 +82,73 @@ def get_serial() -> str:
     return ""
 
 
+_VIRTUAL_IFACE_PREFIXES = (
+    "tun", "tap", "wg", "ppp", "docker", "br-", "virbr",
+    "veth", "tailscale", "zt", "cni", "flannel", "podman", "lxc", "lxd",
+)
+
+
+def _is_virtual_iface(name: str) -> bool:
+    if name == "lo":
+        return True
+    return any(name.startswith(p) for p in _VIRTUAL_IFACE_PREFIXES)
+
+
 def get_local_ip() -> str:
+    """Retorna o IPv4 da placa de rede fisica (Ethernet/Wi-Fi), ignorando VPN (tun/ppp/wg)."""
+    ip_bin = shutil.which("ip") or "/usr/sbin/ip"
+    candidates: list[tuple[int, str, str]] = []
+
+    default_ifaces: set[str] = set()
+    try:
+        rt = subprocess.check_output(
+            [ip_bin, "-4", "route", "show", "default"],
+            stderr=subprocess.DEVNULL, text=True, timeout=2,
+        )
+        for line in rt.splitlines():
+            m = re.search(r"\bdev\s+(\S+)", line)
+            if m and not _is_virtual_iface(m.group(1)):
+                default_ifaces.add(m.group(1))
+    except Exception:
+        pass
+
+    try:
+        out = subprocess.check_output(
+            [ip_bin, "-4", "-o", "addr", "show", "scope", "global"],
+            stderr=subprocess.DEVNULL, text=True, timeout=2,
+        )
+        for line in out.splitlines():
+            m = re.match(r"^\d+:\s+([^:\s@]+)\S*\s+inet\s+([0-9.]+)/\d+", line)
+            if not m:
+                continue
+            iface, ip_addr = m.group(1), m.group(2)
+            if _is_virtual_iface(iface) or ip_addr.startswith("127.") or ip_addr.startswith("169.254."):
+                continue
+
+            has_device = os.path.exists(f"/sys/class/net/{iface}/device")
+            oper_up = False
+            try:
+                oper_up = open(f"/sys/class/net/{iface}/operstate", "r", encoding="utf-8").read().strip() == "up"
+            except OSError:
+                pass
+            is_wired = iface.startswith(("en", "eth"))
+
+            if iface in default_ifaces and oper_up:
+                prio = 0 if is_wired else 1
+            elif has_device and oper_up:
+                prio = 2 if is_wired else 3
+            elif has_device:
+                prio = 4
+            else:
+                prio = 5
+            candidates.append((prio, iface, ip_addr))
+    except Exception:
+        pass
+
+    if candidates:
+        candidates.sort(key=lambda item: (item[0], item[1]))
+        return candidates[0][2]
+
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("172.16.152.2", 80))
@@ -94,10 +160,26 @@ def get_local_ip() -> str:
 
 
 def get_vpn_ip() -> str:
+    ip_bin = shutil.which("ip") or "/usr/sbin/ip"
     try:
-        out = subprocess.check_output(["/usr/sbin/ip", "-4", "-o", "addr", "show", "dev", "tun0"], stderr=subprocess.DEVNULL, text=True, timeout=2)
-        m = re.search(r"inet\s+([0-9.]+)", out)
-        return m.group(1) if m else ""
+        out = subprocess.check_output(
+            [ip_bin, "-4", "-o", "addr", "show"],
+            stderr=subprocess.DEVNULL, text=True, timeout=2,
+        )
+        vpn_ips: list[tuple[int, str]] = []
+        for line in out.splitlines():
+            m = re.match(r"^\d+:\s+([^:\s@]+)\S*\s+inet\s+([0-9.]+)/\d+", line)
+            if not m:
+                continue
+            iface, ip_addr = m.group(1), m.group(2)
+            if iface == "tun0":
+                return ip_addr
+            if iface.startswith(("tun", "wg", "ppp")):
+                vpn_ips.append((0 if iface.startswith("tun") else 1, ip_addr))
+        if vpn_ips:
+            vpn_ips.sort(key=lambda item: item[0])
+            return vpn_ips[0][1]
+        return ""
     except Exception:
         return ""
 

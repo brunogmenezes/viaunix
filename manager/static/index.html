@@ -1784,10 +1784,10 @@ function renderMachines() {
         </td>
         <td>
           ${ipMain
-            ? `<div class="copy-chip mono" onclick="copyText('${esc(ipMain)}','IP')" title="Clique para copiar">${esc(ipMain)} ${ICONS.copy}</div>`
+            ? `<div class="copy-chip mono" onclick="copyText('${esc(ipMain)}','IP da placa')" title="Clique para copiar IP da placa">${esc(ipMain)} ${ICONS.copy}</div>`
             : `<div class="sub">-</div>`
           }
-          ${m.vpn_ip ? `<div class="sub mono" style="color:var(--accent);margin-top:2px">VPN: ${esc(m.vpn_ip)}</div>` : ''}
+          ${m.vpn_ip ? `<div class="sub mono" style="color:var(--accent);margin-top:2px;cursor:pointer" onclick="copyText('${esc(m.vpn_ip)}','IP VPN')" title="Clique para copiar IP VPN">VPN: ${esc(m.vpn_ip)}</div>` : ''}
           ${m.mac ? `<div class="sub mono" style="margin-top:2px;font-size:11px">${esc(m.mac)}</div>` : ''}
         </td>
         <td>
