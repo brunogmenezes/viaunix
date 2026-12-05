@@ -6,6 +6,8 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 ## [Não lançado]
 
 ### Alterado
+- `viaunix-logging` 1.0.2: amplia filtro de ruído de desktop/Xorg no encaminhamento ao Graylog (`(II) modeset(`, `(--) modeset(`, `X11 server advertized duplicate identical modes`, `apparmor="ALLOWED"`, `DING:`, `DISCOVERY,INFO: bcast addrs` e `[session uid=`), preservando 100% dos eventos de segurança, login, `sudo`, firewall, serviços e erros reais (`(EE)`).
+- `manager/static/index.html`: corrige tamanho dos ícones SVG nos títulos dos modais (`.modal h3 svg`).
 - `viaunix-firewall` 1.0.5: adiciona `fib daddr type { broadcast, multicast } drop` antes do `log` para descartar silenciosamente broadcast/multicast também em interfaces L3 (`tun0`/`ppp0`, como MNDP porta `5678`).
 - `viaunix-logging` 1.0.1: filtra o aviso cosmético repetitivo do GNOME/Mutter (`Can't update stage views actor`) antes de encaminhar logs ao Graylog.
 - `viaunix-firewall` 1.0.4: descarta silenciosamente ruído de broadcast/multicast da LAN (`meta pkttype { broadcast, multicast } drop`, após as regras de ICMPv6 ND e DHCP) antes do `log`, mantendo no Graylog apenas bloqueios `[viaunix-fw drop]` de tráfego unicast real. Atualizável via APT (sem exigir nova ISO).
