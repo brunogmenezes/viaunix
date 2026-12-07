@@ -1105,6 +1105,117 @@
     text-underline-offset: 2px;
   }
   .outdated-link:hover { color: #fef08a; }
+
+  /* Station Groups */
+  .group-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.12);
+    color: var(--text);
+    border: 1px solid rgba(148, 180, 226, 0.28);
+    cursor: pointer;
+    transition: filter 0.14s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .group-chip:hover { filter: brightness(1.18); transform: translateY(-0.5px); }
+  .group-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .groups-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .group-card {
+    background: linear-gradient(180deg, rgba(16, 33, 59, 0.85), rgba(8, 18, 35, 0.96));
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--blue);
+    border-radius: var(--radius);
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .group-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .group-card-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .group-card-desc {
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.4;
+    min-height: 18px;
+  }
+  .group-card-stats {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--text-soft);
+  }
+  .group-stations-preview {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-height: 24px;
+  }
+  .group-station-pill {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(148, 180, 226, 0.08);
+    border: 1px solid rgba(148, 180, 226, 0.16);
+    color: var(--text-soft);
+    cursor: pointer;
+  }
+  .group-station-pill:hover { border-color: var(--accent); color: var(--text); }
+  .group-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(148, 180, 226, 0.1);
+    margin-top: auto;
+  }
+  .color-swatches {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .color-swatch {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.12s, border-color 0.12s;
+  }
+  .color-swatch:hover { transform: scale(1.1); }
+  .color-swatch.selected { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.28); transform: scale(1.1); }
 </style>
 </head>
 <body>
@@ -1251,6 +1362,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
           Estações <span class="tab-count" id="tabCountMachines">0</span>
         </button>
+        <button id="tabGroups" onclick="showTab('groups')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          Grupos <span class="tab-count" id="tabCountGroups">0</span>
+        </button>
         <button id="tabRemote" onclick="showTab('remote')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14L21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
           Sessões Remotas <span class="tab-count" id="tabCountRemote">-</span>
@@ -1278,7 +1393,7 @@
       <div class="toolbar">
         <div class="search-box">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="search" placeholder="Buscar por estação, apelido, usuário, IP, VPN, MAC..." oninput="onSearchInput()">
+          <input id="search" placeholder="Buscar por estação, apelido, grupo, usuário, IP, VPN, MAC..." oninput="onSearchInput()">
           <button id="searchClear" class="search-clear hidden" type="button" onclick="clearSearch()" title="Limpar busca">×</button>
         </div>
 
@@ -1291,9 +1406,13 @@
         </div>
 
         <div class="sort-group">
+          <select id="groupFilter" class="sort-select" onchange="setGroupFilter(this.value)" title="Filtrar estações por grupo">
+            <option value="all">Todos os grupos</option>
+          </select>
           <span class="sort-label">Ordenar:</span>
           <select id="sortField" class="sort-select" onchange="setSortField(this.value)">
             <option value="status">Status (Online/Offline)</option>
+            <option value="group_name">Grupo</option>
             <option value="hostname">Estação (Hostname)</option>
             <option value="display_name">Nome / Apelido</option>
             <option value="logged_user">Usuário logado</option>
@@ -1335,6 +1454,22 @@
           <tbody id="machinesBody"></tbody>
         </table>
       </div>
+    </div>
+
+    <!-- Aba Grupos -->
+    <div id="groupsPane" class="card hidden">
+      <div class="toolbar">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="groupSearch" placeholder="Buscar grupo por nome ou descrição..." oninput="renderGroups()">
+        </div>
+        <span class="sub" id="groupsSummary" style="margin-left:auto"></span>
+        <button id="btnNewGroup" class="accent sm hidden" onclick="openGroupModal()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Novo Grupo
+        </button>
+      </div>
+      <div id="groupsContainer"></div>
     </div>
 
     <!-- Aba Sessões Remotas -->
@@ -1449,9 +1584,14 @@ const ICONS = {
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
 };
 
+const GROUP_COLORS = ['#38bdf8', '#ff9f1a', '#22c55e', '#a78bfa', '#f472b6', '#2dd4bf', '#facc15', '#94a3b8'];
+
 let machines = [];
+let groups = [];
+let groupFilter = 'all';
 let latestVersion = '';
 let latestVersionSource = '';
 let autoUpdateCfg = { enabled: false, interval_minutes: 15, window_start: '', window_end: '', updated_by: '', updated_at: null, last_run_at: null, last_run_count: 0 };
@@ -1658,7 +1798,7 @@ function restartPolling() {
   clearInterval(pollTimer);
   if (pollingEnabled) {
     pollTimer = setInterval(() => {
-      if (currentTab === 'machines') loadMachines(true);
+      if (currentTab === 'machines' || currentTab === 'groups') loadMachines(true);
     }, 5000);
   }
 }
@@ -1703,12 +1843,13 @@ function showTab(t) {
   if (t === 'remote' && !(hasPerm('can_remote') || hasPerm('can_audit'))) t = 'machines';
   currentTab = t;
   closeActionMenu();
-  ['machines', 'remote', 'audit', 'users'].forEach(k => {
+  ['machines', 'groups', 'remote', 'audit', 'users'].forEach(k => {
     document.getElementById(k + 'Pane').classList.toggle('hidden', k !== t);
     const btn = document.getElementById('tab' + k[0].toUpperCase() + k.slice(1));
     if (btn) btn.classList.toggle('active', k === t);
   });
   if (t === 'machines') loadMachines();
+  if (t === 'groups') loadGroups();
   if (t === 'remote') loadRemoteSessions();
   if (t === 'audit') loadAudit();
   if (t === 'users') loadPortalUsers();
@@ -1716,6 +1857,7 @@ function showTab(t) {
 
 function refreshCurrentTab() {
   if (currentTab === 'machines') loadMachines();
+  else if (currentTab === 'groups') loadGroups();
   else if (currentTab === 'remote') loadRemoteSessions();
   else if (currentTab === 'users') loadPortalUsers();
   else loadAudit();
@@ -1748,14 +1890,26 @@ function clearSearch() {
   renderMachines();
 }
 
+function setGroupFilter(val) {
+  groupFilter = String(val || 'all');
+  const sel = document.getElementById('groupFilter');
+  if (sel && sel.value !== groupFilter) sel.value = groupFilter;
+  if (currentTab !== 'machines') showTab('machines');
+  renderMachines();
+}
+
 function resetFilters() {
   clearSearch();
+  groupFilter = 'all';
+  const sel = document.getElementById('groupFilter');
+  if (sel) sel.value = 'all';
   setFilter('all');
 }
 
 /* --- Ordenação das Estações --- */
 const DEFAULT_DIR = {
   status: 'desc',
+  group_name: 'asc',
   hostname: 'asc',
   display_name: 'asc',
   logged_user: 'asc',
@@ -1826,6 +1980,12 @@ function compareMachines(a, b) {
   if (f === 'status') {
     cmp = (a.online ? 1 : 0) - (b.online ? 1 : 0);
     if (cmp === 0) cmp = natCmp(a.display_name || a.hostname, b.display_name || b.hostname) * dir;
+  } else if (f === 'group_name') {
+    const ga = (a.group_name || '').trim(), gb = (b.group_name || '').trim();
+    if (!ga && !gb) cmp = 0;
+    else if (!ga) return 1;
+    else if (!gb) return -1;
+    else cmp = natCmp(ga, gb);
   } else if (f === 'hostname') {
     cmp = natCmp(a.hostname, b.hostname);
   } else if (f === 'display_name') {
@@ -1871,6 +2031,7 @@ async function loadMachines(silent = false) {
   try {
     const d = await api('/api/machines');
     machines = d.machines || [];
+    if (Array.isArray(d.groups)) groups = d.groups;
     latestVersion = d.latest_version || '';
     latestVersionSource = d.latest_version_source || '';
     if (d.auto_update) autoUpdateCfg = d.auto_update;
@@ -1885,6 +2046,7 @@ async function loadMachines(silent = false) {
     document.getElementById('kpiOffline').textContent = off;
     document.getElementById('kpiVpn').textContent = vpn;
     document.getElementById('tabCountMachines').textContent = total;
+    document.getElementById('tabCountGroups').textContent = groups.length;
 
     const pctOn = total ? Math.round((on / total) * 100) : 0;
     const pctVpn = on ? Math.round((vpn / on) * 100) : 0;
@@ -1892,11 +2054,30 @@ async function loadMachines(silent = false) {
     document.getElementById('kpiVpnMeta').textContent = `${pctVpn}% das online`;
     document.getElementById('lastSync').textContent = 'Sincronizado às ' + new Date().toLocaleTimeString('pt-BR');
 
+    syncGroupFilterOptions();
     renderUpdateBar();
     renderMachines();
+    if (currentTab === 'groups') renderGroups();
   } catch (err) {
     if (!silent) toast(err.message, 'err');
   }
+}
+
+function syncGroupFilterOptions() {
+  const sel = document.getElementById('groupFilter');
+  if (!sel) return;
+  const ungrouped = machines.filter(m => !m.group_id).length;
+  const opts = [`<option value="all">Todos os grupos (${groups.length})</option>`];
+  groups.forEach(g => {
+    opts.push(`<option value="${g.id}">${esc(g.name)} (${g.machine_count || 0})</option>`);
+  });
+  opts.push(`<option value="none">Sem grupo (${ungrouped})</option>`);
+  sel.innerHTML = opts.join('');
+
+  if (groupFilter !== 'all' && groupFilter !== 'none' && !groups.some(g => String(g.id) === groupFilter)) {
+    groupFilter = 'all';
+  }
+  sel.value = groupFilter;
 }
 
 function renderUpdateBar() {
@@ -1981,16 +2162,18 @@ function renderMachines() {
     if (statusFilter === 'offline' && m.online) return false;
     if (statusFilter === 'vpn' && !(m.online && m.vpn_ip)) return false;
     if (statusFilter === 'outdated' && !m.outdated) return false;
+    if (groupFilter === 'none' && m.group_id) return false;
+    if (groupFilter !== 'all' && groupFilter !== 'none' && String(m.group_id || '') !== groupFilter) return false;
     if (!q) return true;
     return [
-      m.hostname, m.display_name, m.notes, m.usuario, m.logged_user,
+      m.hostname, m.display_name, m.group_name, m.notes, m.usuario, m.logged_user,
       m.ip_local, m.ip_origem, m.vpn_ip, m.mac, m.serial, m.os_version, m.rustdesk_id
     ].join(' ').toLowerCase().includes(q);
   });
 
   filtered.sort(compareMachines);
 
-  const hasFilter = Boolean(q || statusFilter !== 'all');
+  const hasFilter = Boolean(q || statusFilter !== 'all' || groupFilter !== 'all');
   document.getElementById('resultsCount').textContent =
     `Exibindo ${filtered.length} de ${machines.length} ${machines.length === 1 ? 'estação' : 'estações'}`;
   document.getElementById('resetFiltersBtn').classList.toggle('hidden', !hasFilter);
@@ -2036,9 +2219,10 @@ function renderMachines() {
           ${m.vpn_ip ? `<div style="margin-top:5px"><span class="badge vpn" style="cursor:pointer" onclick="copyText('${esc(m.vpn_ip)}','IP VPN')" title="Clique para copiar IP VPN">VPN</span></div>` : ''}
         </td>
         <td>
-          <div class="station-title" onclick="openDetailsModal(${m.id})" title="Ver detalhes e editar apelido">
+          <div class="station-title" onclick="openDetailsModal(${m.id})" title="Ver detalhes e editar apelido/grupo">
             <span>${esc(hasAlias ? m.display_name : m.hostname)}</span>
             ${hasAlias ? `<span class="host-chip mono">${esc(m.hostname)}</span>` : ''}
+            ${m.group_id ? `<span class="group-chip" style="border-color:${esc(m.group_color || '#38bdf8')}55;background:${esc(m.group_color || '#38bdf8')}1a" onclick="event.stopPropagation();setGroupFilter('${m.group_id}')" title="Filtrar pelo grupo ${esc(m.group_name)}"><span class="group-dot" style="background:${esc(m.group_color || '#38bdf8')}"></span>${esc(m.group_name)}</span>` : ''}
             ${verBadgeHtml}
           </div>
           <div class="sub" style="margin-top:2px">${esc(m.os_version || 'ViaUnix')} · Uptime: <span class="num-tab">${fmtUptime(m.uptime_sec)}</span></div>
@@ -2344,7 +2528,10 @@ function openActionMenu(event, id) {
 
   const dis = m.online ? '' : 'disabled';
   const items = [];
-  items.push(`<button class="dropdown-item" onclick="closeActionMenu();openDetailsModal(${id})">${ICONS.edit} ${hasPerm('can_edit_machines') ? 'Detalhes &amp; Apelido' : 'Ver Detalhes'}</button>`);
+  items.push(`<button class="dropdown-item" onclick="closeActionMenu();openDetailsModal(${id})">${ICONS.edit} ${hasPerm('can_edit_machines') ? 'Detalhes, Grupo &amp; Apelido' : 'Ver Detalhes'}</button>`);
+  if (hasPerm('can_edit_machines')) {
+    items.push(`<button class="dropdown-item" onclick="closeActionMenu();openAssignGroupModal(${id})">${ICONS.folder} Mover para Grupo</button>`);
+  }
   if (hasPerm('can_shell')) {
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();openShellModal(${id})">${ICONS.terminal} Console Shell Remoto</button>`);
   }
@@ -2413,17 +2600,30 @@ function openDetailsModal(id) {
 
     ${hasPerm('can_edit_machines') ? `
     <form onsubmit="saveMachineMeta(event, ${m.id})">
-      <label for="editDisplayName">Nome / Apelido (setor, mesa ou responsável)</label>
-      <input id="editDisplayName" maxlength="80" value="${esc(m.display_name || '')}" placeholder="Ex: Financeiro — PC 02 (Maria)">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div>
+          <label for="editDisplayName">Nome / Apelido</label>
+          <input id="editDisplayName" maxlength="80" value="${esc(m.display_name || '')}" placeholder="Ex: Financeiro — PC 02">
+        </div>
+        <div>
+          <label for="editGroupId">Grupo da estação</label>
+          <select id="editGroupId">
+            <option value="">Sem grupo</option>
+            ${groups.map(g => `<option value="${g.id}" ${Number(m.group_id) === Number(g.id) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
       <label for="editNotes">Observações</label>
       <textarea id="editNotes" maxlength="500" placeholder="Patrimônio, andar, observações técnicas...">${esc(m.notes || '')}</textarea>
-      <div style="display:flex;justify-content:flex-end;margin-top:10px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+        <button type="button" class="link-btn" onclick="openGroupModal(null, ${m.id})">+ Criar novo grupo</button>
         <button id="saveMetaBtn" class="accent sm" type="submit">Salvar identificação</button>
       </div>
     </form>
     ` : (m.notes ? `<div class="callout" style="margin-top:4px"><strong>Observações:</strong> ${esc(m.notes)}</div>` : '')}
 
     <div class="info-grid">
+      <div class="info-item"><div class="k">Grupo</div><div class="v">${m.group_id ? `<span class="group-chip" style="border-color:${esc(m.group_color || '#38bdf8')}55;background:${esc(m.group_color || '#38bdf8')}1a;cursor:default"><span class="group-dot" style="background:${esc(m.group_color || '#38bdf8')}"></span>${esc(m.group_name)}</span>` : '<span style="color:var(--muted)">Sem grupo</span>'}</div></div>
       <div class="info-item"><div class="k">Usuário logado</div><div class="v">${esc(m.logged_user || '(tela de login)')}</div></div>
       <div class="info-item"><div class="k">Admin local (sudo)</div><div class="v mono">${esc(m.usuario || '-')}</div></div>
       <div class="info-item"><div class="k">IP Local</div><div class="v mono">${m.ip_local ? `<span class="copy-chip" onclick="copyText('${esc(m.ip_local)}','IP Local')">${esc(m.ip_local)} ${ICONS.copy}</span>` : '-'}</div></div>
@@ -2454,7 +2654,9 @@ async function saveMachineMeta(e, id) {
   try {
     const display_name = document.getElementById('editDisplayName').value;
     const notes = document.getElementById('editNotes').value;
-    await api(`/api/machines/${id}`, { method: 'PATCH', body: JSON.stringify({ display_name, notes }) });
+    const grpVal = document.getElementById('editGroupId').value;
+    const group_id = grpVal ? Number(grpVal) : null;
+    await api(`/api/machines/${id}`, { method: 'PATCH', body: JSON.stringify({ display_name, notes, group_id }) });
     toast('Identificação da estação atualizada.', 'ok');
     await loadMachines(true);
     closeModal();
@@ -2462,6 +2664,257 @@ async function saveMachineMeta(e, id) {
     toast(err.message, 'err');
   } finally {
     btn.disabled = false;
+  }
+}
+
+/* --- Gestão de Grupos de Estações --- */
+function getGroup(id) {
+  return groups.find(g => Number(g.id) === Number(id)) || null;
+}
+
+async function loadGroups(silent = false) {
+  try {
+    const [gd] = await Promise.all([
+      api('/api/groups'),
+      machines.length ? Promise.resolve() : loadMachines(true),
+    ]);
+    groups = gd.groups || [];
+    document.getElementById('tabCountGroups').textContent = groups.length;
+    syncGroupFilterOptions();
+    renderGroups();
+  } catch (err) {
+    if (!silent) toast(err.message, 'err');
+  }
+}
+
+function renderGroups() {
+  const canEdit = hasPerm('can_edit_machines');
+  document.getElementById('btnNewGroup').classList.toggle('hidden', !canEdit);
+
+  const q = (document.getElementById('groupSearch').value || '').trim().toLowerCase();
+  const filtered = groups.filter(g => {
+    if (!q) return true;
+    return [g.name, g.description].join(' ').toLowerCase().includes(q);
+  });
+
+  const ungroupedCount = machines.filter(m => !m.group_id).length;
+  document.getElementById('groupsSummary').innerHTML =
+    `${groups.length} ${groups.length === 1 ? 'grupo' : 'grupos'} · ` +
+    `<span style="cursor:pointer;text-decoration:underline;text-underline-offset:2px" onclick="setGroupFilter('none')">${ungroupedCount} ${ungroupedCount === 1 ? 'estação sem grupo' : 'estações sem grupo'}</span>`;
+
+  const container = document.getElementById('groupsContainer');
+  if (!filtered.length) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <strong>${groups.length ? 'Nenhum grupo encontrado' : 'Nenhum grupo criado ainda'}</strong>
+        <div>${groups.length ? 'Ajuste a busca para localizar outro grupo.' : 'Crie grupos por setor, filial ou função (ex.: Financeiro, Suporte, Diretoria) para organizar suas estações.'}</div>
+        ${!groups.length && canEdit ? `<div style="margin-top:14px"><button class="accent sm" onclick="openGroupModal()">+ Criar primeiro grupo</button></div>` : ''}
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = `<div class="groups-grid">${filtered.map(g => {
+    const color = g.color || '#38bdf8';
+    const members = machines.filter(m => Number(m.group_id) === Number(g.id));
+    const count = g.machine_count || members.length;
+    const onlineCount = g.online_count || members.filter(m => m.online).length;
+    const hasMembers = count > 0;
+
+    const previewHtml = members.length
+      ? members.slice(0, 6).map(m => `<span class="group-station-pill" onclick="openDetailsModal(${m.id})" title="${esc(m.hostname)} · ${m.online ? 'Online' : 'Offline'}">${m.online ? '🟢' : '⚪'} ${esc(m.display_name || m.hostname)}</span>`).join('')
+        + (members.length > 6 ? `<span class="group-station-pill" onclick="setGroupFilter('${g.id}')">+${members.length - 6} mais</span>` : '')
+      : `<span class="sub" style="font-style:italic">Nenhuma estação associada</span>`;
+
+    return `
+      <div class="group-card" style="border-top-color:${esc(color)}">
+        <div class="group-card-head">
+          <div class="group-card-name">
+            <span class="group-dot" style="width:10px;height:10px;background:${esc(color)}"></span>
+            <span>${esc(g.name)}</span>
+          </div>
+          <span class="badge ${onlineCount > 0 ? 'on' : 'off'}" style="font-size:10.5px">${onlineCount}/${count} online</span>
+        </div>
+        <div class="group-card-desc">${esc(g.description || 'Sem descrição.')}</div>
+        <div class="group-stations-preview">${previewHtml}</div>
+        <div class="group-card-foot">
+          <button class="ghost sm" onclick="setGroupFilter('${g.id}')">${ICONS.monitor} Ver estações (${count})</button>
+          ${canEdit ? `
+            <div style="display:flex;gap:6px">
+              <button class="ghost sm" onclick="openGroupModal(${g.id})" title="Editar grupo">${ICONS.edit} Editar</button>
+              <button class="danger-soft sm" ${hasMembers ? 'disabled' : ''} onclick="askDeleteGroup(${g.id})" title="${hasMembers ? 'Não é possível excluir: há ' + count + ' estação(ões) associada(s). Mova ou remova-as primeiro.' : 'Excluir grupo vazio'}">
+                ${ICONS.trash} Excluir
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }).join('')}</div>`;
+}
+
+let selectedGroupColor = '#38bdf8';
+
+function selectGroupColor(color) {
+  selectedGroupColor = color;
+  document.querySelectorAll('.color-swatch').forEach(el => {
+    el.classList.toggle('selected', el.dataset.color === color);
+  });
+  const preview = document.getElementById('groupColorPreview');
+  if (preview) {
+    preview.style.borderColor = color + '55';
+    preview.style.background = color + '1a';
+    const dot = preview.querySelector('.group-dot');
+    if (dot) dot.style.background = color;
+  }
+}
+
+function updateGroupPreviewName() {
+  const inp = document.getElementById('grpName');
+  const lbl = document.getElementById('groupPreviewText');
+  if (inp && lbl) lbl.textContent = (inp.value || '').trim() || 'Nome do grupo';
+}
+
+function openGroupModal(groupId = null, returnToMachineId = null) {
+  const g = groupId ? getGroup(groupId) : null;
+  selectedGroupColor = (g && g.color) ? g.color : '#38bdf8';
+  const title = g ? `Editar Grupo — ${g.name}` : 'Novo Grupo de Estações';
+
+  openModal(`
+    <div class="modal-head">
+      <h3>${ICONS.folder} ${esc(title)}</h3>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <form onsubmit="saveGroup(event, ${g ? g.id : 'null'}, ${returnToMachineId ? returnToMachineId : 'null'})">
+      <label for="grpName">Nome do grupo</label>
+      <input id="grpName" maxlength="60" value="${esc(g ? g.name : '')}" placeholder="Ex: Financeiro, Suporte TI, Filial Centro..." oninput="updateGroupPreviewName()" required autofocus>
+
+      <label for="grpDesc">Descrição (opcional)</label>
+      <textarea id="grpDesc" maxlength="240" placeholder="Finalidade, setor ou observações do grupo...">${esc(g ? g.description : '')}</textarea>
+
+      <label>Cor de identificação</label>
+      <div class="color-swatches">
+        ${GROUP_COLORS.map(c => `<button type="button" class="color-swatch ${c === selectedGroupColor ? 'selected' : ''}" data-color="${c}" style="background:${c}" onclick="selectGroupColor('${c}')" title="${c}"></button>`).join('')}
+        <span id="groupColorPreview" class="group-chip" style="margin-left:8px;border-color:${esc(selectedGroupColor)}55;background:${esc(selectedGroupColor)}1a;cursor:default">
+          <span class="group-dot" style="background:${esc(selectedGroupColor)}"></span>
+          <span id="groupPreviewText">${esc(g ? g.name : 'Nome do grupo')}</span>
+        </span>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="ghost" onclick="${returnToMachineId ? `openDetailsModal(${returnToMachineId})` : 'closeModal()'}">Cancelar</button>
+        <button id="saveGroupBtn" type="submit" class="accent">${g ? 'Salvar alterações' : 'Criar grupo'}</button>
+      </div>
+    </form>
+  `);
+}
+
+async function saveGroup(e, groupId, returnToMachineId) {
+  e.preventDefault();
+  const btn = document.getElementById('saveGroupBtn');
+  if (btn) btn.disabled = true;
+  const name = (document.getElementById('grpName').value || '').trim();
+  const description = (document.getElementById('grpDesc').value || '').trim();
+  const color = selectedGroupColor || '#38bdf8';
+
+  try {
+    let createdId = null;
+    if (groupId) {
+      await api(`/api/groups/${groupId}`, { method: 'PATCH', body: JSON.stringify({ name, description, color }) });
+      toast(`Grupo "${name}" atualizado.`, 'ok');
+    } else {
+      const res = await api('/api/groups', { method: 'POST', body: JSON.stringify({ name, description, color }) });
+      createdId = res.group ? res.group.id : null;
+      toast(`Grupo "${name}" criado.`, 'ok');
+    }
+    await loadMachines(true);
+    if (currentTab === 'groups') renderGroups();
+    if (returnToMachineId) {
+      if (createdId) {
+        await api(`/api/machines/${returnToMachineId}`, { method: 'PATCH', body: JSON.stringify({ group_id: createdId }) });
+        await loadMachines(true);
+        toast(`Estação associada ao grupo "${name}".`, 'ok');
+      }
+      openDetailsModal(returnToMachineId);
+    } else {
+      closeModal();
+    }
+  } catch (err) {
+    toast(err.message, 'err');
+    if (btn) btn.disabled = false;
+  }
+}
+
+function askDeleteGroup(groupId) {
+  const g = getGroup(groupId);
+  if (!g) return;
+  if ((g.machine_count || 0) > 0) {
+    toast(`Não é possível excluir "${g.name}": há ${g.machine_count} estação(ões) associada(s).`, 'err');
+    return;
+  }
+  confirmModal(
+    `Excluir grupo "${g.name}"?`,
+    'O grupo não possui estações associadas e será removido permanentemente do Manager.',
+    'Excluir grupo',
+    true,
+    async () => {
+      try {
+        await api(`/api/groups/${groupId}`, { method: 'DELETE' });
+        if (groupFilter === String(groupId)) groupFilter = 'all';
+        toast(`Grupo "${g.name}" excluído.`, 'warn');
+        await loadMachines(true);
+        renderGroups();
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    }
+  );
+}
+
+function openAssignGroupModal(machineId) {
+  const m = getMachine(machineId);
+  if (!m) return;
+  openModal(`
+    <div class="modal-head">
+      <div>
+        <h3>${ICONS.folder} Mover para Grupo</h3>
+        <div class="sub mono" style="margin-top:3px">${esc(m.display_name || m.hostname)} (${esc(m.hostname)})</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <form onsubmit="saveQuickGroup(event, ${m.id})">
+      <label for="quickGroupSel">Grupo de destino</label>
+      <select id="quickGroupSel">
+        <option value="">Sem grupo</option>
+        ${groups.map(g => `<option value="${g.id}" ${Number(m.group_id) === Number(g.id) ? 'selected' : ''}>${esc(g.name)} (${g.machine_count || 0})</option>`).join('')}
+      </select>
+      <div style="margin-top:8px">
+        <button type="button" class="link-btn" onclick="openGroupModal(null, ${m.id})">+ Criar novo grupo e mover esta estação</button>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="ghost" onclick="closeModal()">Cancelar</button>
+        <button id="saveQuickGrpBtn" type="submit" class="accent">Salvar grupo</button>
+      </div>
+    </form>
+  `);
+}
+
+async function saveQuickGroup(e, machineId) {
+  e.preventDefault();
+  const btn = document.getElementById('saveQuickGrpBtn');
+  if (btn) btn.disabled = true;
+  const val = document.getElementById('quickGroupSel').value;
+  const group_id = val ? Number(val) : null;
+  try {
+    const res = await api(`/api/machines/${machineId}`, { method: 'PATCH', body: JSON.stringify({ group_id }) });
+    closeModal();
+    toast(res.group_name ? `Estação movida para "${res.group_name}".` : 'Estação removida do grupo.', 'ok');
+    await loadMachines(true);
+  } catch (err) {
+    toast(err.message, 'err');
+    if (btn) btn.disabled = false;
   }
 }
 

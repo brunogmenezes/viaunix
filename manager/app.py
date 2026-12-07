@@ -178,6 +178,17 @@ def init_db() -> None:
     with db_conn() as conn:
         with conn.cursor() as cur:
             cur.execute("""
+                CREATE TABLE IF NOT EXISTS machine_groups (
+                    id SERIAL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL DEFAULT '',
+                    color TEXT NOT NULL DEFAULT '#38bdf8',
+                    created_by TEXT NOT NULL DEFAULT '',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_machine_groups_name_lower ON machine_groups (LOWER(name));
+
                 CREATE TABLE IF NOT EXISTS machines (
                     id SERIAL PRIMARY KEY,
                     hostname TEXT UNIQUE NOT NULL,
@@ -205,6 +216,7 @@ def init_db() -> None:
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS rustdesk_id TEXT NOT NULL DEFAULT '';
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '';
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT '';
+                ALTER TABLE machines ADD COLUMN IF NOT EXISTS group_id INTEGER REFERENCES machine_groups(id) ON DELETE RESTRICT;
 
                 CREATE TABLE IF NOT EXISTS commands (
                     id SERIAL PRIMARY KEY,
@@ -754,6 +766,19 @@ class RemoteRespondBody(BaseModel):
 class MachineUpdateBody(BaseModel):
     display_name: Optional[str] = None
     notes: Optional[str] = None
+    group_id: Optional[int] = None
+
+
+class GroupCreateBody(BaseModel):
+    name: str
+    description: str = ""
+    color: str = "#38bdf8"
+
+
+class GroupUpdateBody(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    color: Optional[str] = None
 
 
 class UpgradeAllBody(BaseModel):
@@ -1174,18 +1199,176 @@ def _reconcile_stale_upgrades(cur, rows: list, latest_ver: str, now: datetime.da
             )
 
 
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _normalize_group_color(color: Optional[str], fallback: str = "#38bdf8") -> str:
+    c = (color or "").strip()
+    return c if _HEX_COLOR_RE.match(c) else fallback
+
+
+def _fetch_groups(cur, now: Optional[datetime.datetime] = None) -> list[dict]:
+    now_dt = now or datetime.datetime.now(datetime.timezone.utc)
+    cutoff = now_dt - datetime.timedelta(seconds=30)
+    cur.execute(
+        """
+        SELECT g.id, g.name, g.description, g.color, g.created_by, g.created_at, g.updated_at,
+               COUNT(m.id) AS machine_count,
+               COUNT(m.id) FILTER (WHERE m.last_seen IS NOT NULL AND m.last_seen >= %s) AS online_count
+        FROM machine_groups g
+        LEFT JOIN machines m ON m.group_id = g.id
+        GROUP BY g.id
+        ORDER BY LOWER(g.name) ASC, g.id ASC
+        """,
+        (cutoff,),
+    )
+    groups = []
+    for r in cur.fetchall():
+        groups.append({
+            "id": r["id"],
+            "name": r["name"],
+            "description": r["description"],
+            "color": r["color"],
+            "created_by": r["created_by"],
+            "machine_count": int(r["machine_count"] or 0),
+            "online_count": int(r["online_count"] or 0),
+            "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+            "updated_at": r["updated_at"].isoformat() if r["updated_at"] else None,
+        })
+    return groups
+
+
+@app.get("/api/groups")
+def list_groups(user: dict = Depends(require_user)):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            groups = _fetch_groups(cur, now)
+    return {"groups": groups}
+
+
+@app.post("/api/groups", status_code=201)
+def create_group(body: GroupCreateBody, request: Request, user: dict = Depends(require_perm("can_edit_machines"))):
+    admin = user["username"]
+    name = body.name.strip()[:60]
+    if not name:
+        raise HTTPException(status_code=400, detail="Informe o nome do grupo.")
+    desc = body.description.strip()[:240]
+    color = _normalize_group_color(body.color)
+
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT id FROM machine_groups WHERE LOWER(name)=LOWER(%s)", (name,))
+            if cur.fetchone():
+                raise HTTPException(status_code=409, detail=f"Já existe um grupo chamado '{name}'.")
+            cur.execute(
+                """
+                INSERT INTO machine_groups (name, description, color, created_by)
+                VALUES (%s, %s, %s, %s)
+                RETURNING id, name, description, color, created_by, created_at, updated_at
+                """,
+                (name, desc, color, admin),
+            )
+            g = cur.fetchone()
+            add_audit(cur, admin, "group_create", name, client_ip(request), f"cor={color}" + (f" desc={desc[:80]}" if desc else ""))
+
+    return {
+        "ok": True,
+        "group": {
+            "id": g["id"],
+            "name": g["name"],
+            "description": g["description"],
+            "color": g["color"],
+            "created_by": g["created_by"],
+            "machine_count": 0,
+            "online_count": 0,
+            "created_at": g["created_at"].isoformat() if g["created_at"] else None,
+            "updated_at": g["updated_at"].isoformat() if g["updated_at"] else None,
+        },
+    }
+
+
+@app.patch("/api/groups/{group_id}")
+def update_group(group_id: int, body: GroupUpdateBody, request: Request, user: dict = Depends(require_perm("can_edit_machines"))):
+    admin = user["username"]
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT * FROM machine_groups WHERE id=%s", (group_id,))
+            g = cur.fetchone()
+            if not g:
+                raise HTTPException(status_code=404, detail="Grupo não encontrado.")
+
+            new_name = g["name"] if body.name is None else body.name.strip()[:60]
+            if not new_name:
+                raise HTTPException(status_code=400, detail="O nome do grupo não pode ficar vazio.")
+            cur.execute("SELECT id FROM machine_groups WHERE LOWER(name)=LOWER(%s) AND id<>%s", (new_name, group_id))
+            if cur.fetchone():
+                raise HTTPException(status_code=409, detail=f"Já existe outro grupo chamado '{new_name}'.")
+
+            new_desc = g["description"] if body.description is None else body.description.strip()[:240]
+            new_color = g["color"] if body.color is None else _normalize_group_color(body.color, g["color"])
+            cur.execute(
+                """
+                UPDATE machine_groups
+                SET name=%s, description=%s, color=%s, updated_at=NOW()
+                WHERE id=%s
+                """,
+                (new_name, new_desc, new_color, group_id),
+            )
+            add_audit(
+                cur,
+                admin,
+                "group_update",
+                new_name,
+                client_ip(request),
+                f"anterior={g['name']} cor={new_color}" + (f" desc={new_desc[:80]}" if new_desc else ""),
+            )
+            groups = _fetch_groups(cur)
+    updated = next((item for item in groups if item["id"] == group_id), None)
+    return {"ok": True, "group": updated}
+
+
+@app.delete("/api/groups/{group_id}")
+def delete_group(group_id: int, request: Request, user: dict = Depends(require_perm("can_edit_machines"))):
+    admin = user["username"]
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT id, name FROM machine_groups WHERE id=%s", (group_id,))
+            g = cur.fetchone()
+            if not g:
+                raise HTTPException(status_code=404, detail="Grupo não encontrado.")
+
+            cur.execute("SELECT hostname, display_name FROM machines WHERE group_id=%s ORDER BY hostname ASC", (group_id,))
+            linked = cur.fetchall()
+            if linked:
+                names = [r["display_name"] or r["hostname"] for r in linked[:4]]
+                preview = ", ".join(names) + (f" e mais {len(linked) - 4}" if len(linked) > 4 else "")
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Não é possível excluir o grupo '{g['name']}': existem {len(linked)} estação(ões) associada(s) ({preview}). Remova ou mova as estações para outro grupo primeiro.",
+                )
+
+            cur.execute("DELETE FROM machine_groups WHERE id=%s", (group_id,))
+            add_audit(cur, admin, "group_delete", g["name"], client_ip(request), f"grupo_id={group_id}")
+    return {"ok": True, "deleted": g["name"]}
+
+
 @app.get("/api/machines")
 def list_machines(user: dict = Depends(require_user)):
     now = datetime.datetime.now(datetime.timezone.utc)
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
-                SELECT id, hostname, display_name, notes, usuario, mac, serial,
-                       ip_origem, ip_local, vpn_ip, rustdesk_id, logged_user,
-                       os_version, cpu_percent, mem_percent, disk_percent,
-                       uptime_sec, last_seen, instalado_em, created_at
-                FROM machines
-                ORDER BY last_seen DESC NULLS LAST, id DESC
+                SELECT m.id, m.hostname, m.display_name, m.notes, m.group_id,
+                       COALESCE(g.name, '') AS group_name,
+                       COALESCE(g.color, '') AS group_color,
+                       m.usuario, m.mac, m.serial,
+                       m.ip_origem, m.ip_local, m.vpn_ip, m.rustdesk_id, m.logged_user,
+                       m.os_version, m.cpu_percent, m.mem_percent, m.disk_percent,
+                       m.uptime_sec, m.last_seen, m.instalado_em, m.created_at
+                FROM machines m
+                LEFT JOIN machine_groups g ON g.id = m.group_id
+                ORDER BY m.last_seen DESC NULLS LAST, m.id DESC
             """)
             rows = cur.fetchall()
             fleet_versions = [extract_viaunix_version(r["os_version"] or "") for r in rows]
@@ -1199,6 +1382,7 @@ def list_machines(user: dict = Depends(require_user)):
             """)
             upg_map = {r["machine_id"]: r for r in cur.fetchall()}
             auto_cfg = get_auto_update_settings(cur)
+            groups = _fetch_groups(cur, now)
 
     out = []
     for r in rows:
@@ -1225,6 +1409,7 @@ def list_machines(user: dict = Depends(require_user)):
         out.append(item)
     return {
         "machines": out,
+        "groups": groups,
         "latest_version": latest_ver,
         "latest_version_source": latest_src,
         "auto_update": auto_cfg,
@@ -1237,18 +1422,20 @@ def export_machines_csv(user: dict = Depends(require_user)):
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             cur.execute("""
-                SELECT hostname, display_name, usuario, logged_user, ip_local, ip_origem, vpn_ip,
-                       mac, serial, os_version, cpu_percent, mem_percent, disk_percent,
-                       uptime_sec, last_seen, instalado_em, notes
-                FROM machines
-                ORDER BY hostname ASC
+                SELECT m.hostname, m.display_name, COALESCE(g.name, '') AS group_name,
+                       m.usuario, m.logged_user, m.ip_local, m.ip_origem, m.vpn_ip,
+                       m.mac, m.serial, m.os_version, m.cpu_percent, m.mem_percent, m.disk_percent,
+                       m.uptime_sec, m.last_seen, m.instalado_em, m.notes
+                FROM machines m
+                LEFT JOIN machine_groups g ON g.id = m.group_id
+                ORDER BY m.hostname ASC
             """)
             rows = cur.fetchall()
 
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow([
-        "hostname", "apelido", "status", "usuario_logado", "admin_local",
+        "hostname", "apelido", "grupo", "status", "usuario_logado", "admin_local",
         "ip_local", "ip_origem", "vpn_ip", "mac", "serial", "sistema",
         "cpu_pct", "ram_pct", "disco_pct", "uptime_seg", "ultimo_contato",
         "instalado_em", "observacoes",
@@ -1259,6 +1446,7 @@ def export_machines_csv(user: dict = Depends(require_user)):
         writer.writerow([
             r["hostname"],
             r["display_name"],
+            r["group_name"],
             "online" if online else "offline",
             r["logged_user"],
             r["usuario"],
@@ -1286,18 +1474,36 @@ def export_machines_csv(user: dict = Depends(require_user)):
 @app.patch("/api/machines/{machine_id}")
 def update_machine(machine_id: int, body: MachineUpdateBody, request: Request, user: dict = Depends(require_perm("can_edit_machines"))):
     admin = user["username"]
+    fields_set = getattr(body, "model_fields_set", getattr(body, "__fields_set__", set()))
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
-            cur.execute("SELECT id, hostname, display_name, notes FROM machines WHERE id=%s", (machine_id,))
+            cur.execute("SELECT id, hostname, display_name, notes, group_id FROM machines WHERE id=%s", (machine_id,))
             m = cur.fetchone()
             if not m:
                 raise HTTPException(status_code=404, detail="Maquina nao encontrada")
 
             new_name = m["display_name"] if body.display_name is None else body.display_name.strip()[:80]
             new_notes = m["notes"] if body.notes is None else body.notes.strip()[:500]
+            new_group_id = m["group_id"]
+            group_name = ""
+            if "group_id" in fields_set:
+                if body.group_id is None or body.group_id == 0:
+                    new_group_id = None
+                else:
+                    cur.execute("SELECT id, name FROM machine_groups WHERE id=%s", (body.group_id,))
+                    g = cur.fetchone()
+                    if not g:
+                        raise HTTPException(status_code=404, detail="Grupo selecionado não existe.")
+                    new_group_id = g["id"]
+                    group_name = g["name"]
+            elif new_group_id is not None:
+                cur.execute("SELECT name FROM machine_groups WHERE id=%s", (new_group_id,))
+                g = cur.fetchone()
+                group_name = g["name"] if g else ""
+
             cur.execute(
-                "UPDATE machines SET display_name=%s, notes=%s WHERE id=%s",
-                (new_name, new_notes, machine_id),
+                "UPDATE machines SET display_name=%s, notes=%s, group_id=%s WHERE id=%s",
+                (new_name, new_notes, new_group_id, machine_id),
             )
             add_audit(
                 cur,
@@ -1305,9 +1511,17 @@ def update_machine(machine_id: int, body: MachineUpdateBody, request: Request, u
                 "update_machine",
                 m["hostname"],
                 client_ip(request),
-                f"apelido={new_name or '-'}" + (f" notas={new_notes[:80]}" if new_notes else ""),
+                f"apelido={new_name or '-'} grupo={group_name or 'sem_grupo'}" + (f" notas={new_notes[:80]}" if new_notes else ""),
             )
-    return {"ok": True, "id": machine_id, "hostname": m["hostname"], "display_name": new_name, "notes": new_notes}
+    return {
+        "ok": True,
+        "id": machine_id,
+        "hostname": m["hostname"],
+        "display_name": new_name,
+        "notes": new_notes,
+        "group_id": new_group_id,
+        "group_name": group_name,
+    }
 
 
 @app.delete("/api/machines/{machine_id}")

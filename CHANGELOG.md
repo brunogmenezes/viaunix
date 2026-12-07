@@ -10,6 +10,10 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 - `viaunix-agent` 1.2.8: `postinst` agenda o restart do serviço via `systemd-run --on-active=5s` quando o agente já está em execução, garantindo que o retorno `"done"` e o log completo do `apt_upgrade` sejam enviados ao Manager antes da reinicialização do processo.
 
 ### Adicionado
+- `manager/`: organização de estações por **Grupos** (`machine_groups`, coluna `machines.group_id` com `ON DELETE RESTRICT`, endpoints `GET/POST/PATCH/DELETE /api/groups`, campo `group_id` em `PATCH /api/machines/{id}` e coluna `grupo` no CSV):
+  - Nova aba **Grupos** para criar, editar (nome, descrição e cor) e excluir grupos com auditoria (`group_create`/`group_update`/`group_delete`).
+  - Bloqueio rigoroso contra exclusão de grupos com estações associadas (validação na API retornando HTTP `409`, restrição `ON DELETE RESTRICT` no PostgreSQL e botão protegido na interface).
+  - Filtro por grupo (incl. `Sem grupo`), ordenação e busca por grupo na aba **Estações**, chip colorido clicável na linha da estação e troca rápida de grupo no menu `⋯` ou no modal de Detalhes.
 - `manager/`: painel de controle de versões e atualizações da frota:
   - Detecção automática da versão atual publicada do ViaUnix (`viaunix-release` no repositório APT local `/var/www/html/viaunix/apt/.../Packages`, com fallback para `VERSION` e maior versão da frota), exibida no cabeçalho e na barra de atualizações.
   - Identificação visual por estação (`vX.Y.Z ✓`, `Desatualizada · X → Y`, `Atualizando...` ou `Falha APT`), filtro **Desatualizadas** e botão rápido de 1 clique **Atualizar** diretamente na linha da estação.
