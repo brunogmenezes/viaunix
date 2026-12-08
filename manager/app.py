@@ -35,6 +35,8 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import security_feeds
+
 CONF_PATH = os.environ.get("VIAUNIX_MANAGER_CONF", "/etc/viaunix/manager.conf")
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 COOKIE_NAME = "viaunix_session"
@@ -56,6 +58,7 @@ def load_config() -> dict:
         "REPO_PACKAGES_PATH": "/var/www/html/viaunix/apt/dists/trixie/main/binary-amd64/Packages",
         "VERSION_FILE": "/opt/viaunix/VERSION",
         "CURRENT_VERSION": "",
+        "FEEDS_DIR": "/var/lib/viaunix-manager/feeds",
     }
     if os.path.isfile(CONF_PATH):
         with open(CONF_PATH, "r", encoding="utf-8") as f:
@@ -69,6 +72,7 @@ def load_config() -> dict:
 
 
 CFG = load_config()
+FEEDS_DIR = security_feeds.resolve_feeds_dir(CFG.get("FEEDS_DIR", ""))
 
 
 def load_master_key() -> bytes:
@@ -217,6 +221,7 @@ def init_db() -> None:
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '';
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT '';
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS group_id INTEGER REFERENCES machine_groups(id) ON DELETE RESTRICT;
+                ALTER TABLE machines ADD COLUMN IF NOT EXISTS policy_hash TEXT NOT NULL DEFAULT '';
 
                 CREATE TABLE IF NOT EXISTS commands (
                     id SERIAL PRIMARY KEY,
@@ -281,6 +286,15 @@ def init_db() -> None:
                     value TEXT NOT NULL DEFAULT '',
                     updated_by TEXT NOT NULL DEFAULT '',
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                );
+
+                CREATE TABLE IF NOT EXISTS security_policies (
+                    scope_type TEXT NOT NULL,
+                    scope_id INTEGER NOT NULL,
+                    config_json TEXT NOT NULL DEFAULT '{}',
+                    updated_by TEXT NOT NULL DEFAULT '',
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    PRIMARY KEY (scope_type, scope_id)
                 );
             """)
             # Garante que os administradores iniciais de ADMIN_USERS existam na tabela portal_users
@@ -697,10 +711,40 @@ async def _auto_update_loop() -> None:
         await asyncio.sleep(60)
 
 
+def _feeds_need_refresh() -> bool:
+    meta = security_feeds.load_feeds_meta(FEEDS_DIR)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    for item in meta.values():
+        upd = item.get("updated_at")
+        if not upd:
+            return True
+        try:
+            dt = datetime.datetime.fromisoformat(upd)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=datetime.timezone.utc)
+            if (now - dt).total_seconds() >= 24 * 3600:
+                return True
+        except ValueError:
+            return True
+    return False
+
+
+async def _threat_feeds_loop() -> None:
+    await asyncio.sleep(10)
+    while True:
+        try:
+            if _feeds_need_refresh():
+                await asyncio.to_thread(security_feeds.update_all_feeds, FEEDS_DIR)
+        except Exception as exc:
+            print(f"[viaunix-manager] erro atualizando bases de seguranca: {exc}", flush=True)
+        await asyncio.sleep(6 * 3600)
+
+
 @app.on_event("startup")
 async def on_startup() -> None:
     init_db()
     asyncio.create_task(_auto_update_loop())
+    asyncio.create_task(_threat_feeds_loop())
 
 
 # --- Schemas ---
@@ -732,6 +776,7 @@ class HeartbeatBody(BaseModel):
     rustdesk_id: str = ""
     logged_user: str = ""
     os_version: str = ""
+    policy_hash: str = ""
     cpu_percent: Optional[float] = None
     mem_percent: Optional[float] = None
     disk_percent: Optional[float] = None
@@ -779,6 +824,21 @@ class GroupUpdateBody(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     color: Optional[str] = None
+
+
+class SecurityPolicyBody(BaseModel):
+    block_malware: Optional[bool] = None
+    block_adult: Optional[bool] = None
+    block_gambling: Optional[bool] = None
+    block_social: Optional[bool] = None
+    block_malicious_ips: Optional[bool] = None
+    chrome_safe_browsing: Optional[bool] = None
+    chrome_disable_doh: Optional[bool] = None
+    chrome_block_dangerous_downloads: Optional[bool] = None
+    chrome_block_extensions: Optional[bool] = None
+    custom_block_domains: list[str] = []
+    custom_allow_domains: list[str] = []
+    chrome_allowed_extensions: list[str] = []
 
 
 class UpgradeAllBody(BaseModel):
@@ -979,11 +1039,60 @@ def agent_register(body: AgentRegisterBody, request: Request, x_viaunix_token: s
 def get_machine_by_agent_token(cur, token: str):
     if not token:
         raise HTTPException(status_code=403, detail="missing_agent_token")
-    cur.execute("SELECT id, hostname, usuario FROM machines WHERE agent_token_hash=%s", (sha256_hex(token),))
+    cur.execute("SELECT id, hostname, usuario, group_id FROM machines WHERE agent_token_hash=%s", (sha256_hex(token),))
     row = cur.fetchone()
     if not row:
         raise HTTPException(status_code=403, detail="invalid_agent_token")
     return row
+
+
+def _load_policy_row(cur, scope_type: str, scope_id: int) -> tuple[dict, str, Optional[str]]:
+    cur.execute(
+        "SELECT config_json, updated_by, updated_at FROM security_policies WHERE scope_type=%s AND scope_id=%s",
+        (scope_type, scope_id),
+    )
+    row = cur.fetchone()
+    if not row:
+        return {}, "", None
+    try:
+        cfg = json.loads(row["config_json"] or "{}")
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except ValueError:
+        cfg = {}
+    upd_at = row["updated_at"].isoformat() if row["updated_at"] else None
+    return cfg, (row["updated_by"] or ""), upd_at
+
+
+def _load_all_policy_rows(cur) -> dict:
+    cur.execute("SELECT scope_type, scope_id, config_json, updated_by, updated_at FROM security_policies")
+    out = {"global": {}, "group": {}, "machine": {}}
+    for r in cur.fetchall():
+        try:
+            cfg = json.loads(r["config_json"] or "{}")
+            if not isinstance(cfg, dict):
+                cfg = {}
+        except ValueError:
+            cfg = {}
+        meta = {
+            "config": cfg,
+            "updated_by": r["updated_by"] or "",
+            "updated_at": r["updated_at"].isoformat() if r["updated_at"] else None,
+        }
+        if r["scope_type"] == "global":
+            out["global"] = meta
+        elif r["scope_type"] in ("group", "machine"):
+            out[r["scope_type"]][int(r["scope_id"])] = meta
+    return out
+
+
+def resolve_machine_policy(cur, machine_id: int, group_id: Optional[int]) -> tuple[dict, dict, str]:
+    g_cfg, _, _ = _load_policy_row(cur, "global", 0)
+    grp_cfg, _, _ = _load_policy_row(cur, "group", int(group_id)) if group_id else ({}, "", None)
+    m_cfg, _, _ = _load_policy_row(cur, "machine", int(machine_id))
+    eff, sources = security_feeds.resolve_effective_policy(g_cfg, grp_cfg, m_cfg)
+    p_hash = security_feeds.compute_policy_hash(eff, security_feeds.load_feeds_meta(FEEDS_DIR))
+    return eff, sources, p_hash
 
 
 @app.post("/api/agent/heartbeat")
@@ -997,6 +1106,7 @@ def agent_heartbeat(body: HeartbeatBody, request: Request, x_agent_token: str = 
                 SET ip_origem=%s, ip_local=%s, vpn_ip=%s,
                     rustdesk_id=COALESCE(NULLIF(%s,''), rustdesk_id),
                     logged_user=%s, os_version=%s,
+                    policy_hash=COALESCE(NULLIF(%s,''), policy_hash),
                     cpu_percent=%s, mem_percent=%s, disk_percent=%s, uptime_sec=%s,
                     last_seen=NOW()
                 WHERE id=%s
@@ -1008,6 +1118,7 @@ def agent_heartbeat(body: HeartbeatBody, request: Request, x_agent_token: str = 
                     body.rustdesk_id[:64],
                     body.logged_user[:64],
                     body.os_version[:128],
+                    body.policy_hash[:64],
                     body.cpu_percent,
                     body.mem_percent,
                     body.disk_percent,
@@ -1068,7 +1179,24 @@ def agent_heartbeat(body: HeartbeatBody, request: Request, x_agent_token: str = 
                     "usuario": m["usuario"],
                 }
 
-    return {"ok": True, "command": cmd_payload, "remote_request": remote_payload}
+            _eff, _src, expected_policy_hash = resolve_machine_policy(cur, m["id"], m.get("group_id"))
+
+    return {"ok": True, "command": cmd_payload, "remote_request": remote_payload, "policy_hash": expected_policy_hash}
+
+
+@app.get("/api/agent/policy")
+def agent_get_policy(request: Request, x_agent_token: str = Header(default="")):
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            m = get_machine_by_agent_token(cur, x_agent_token)
+            eff, _src, _hash = resolve_machine_policy(cur, m["id"], m.get("group_id"))
+
+    bundle = security_feeds.build_agent_policy_bundle(FEEDS_DIR, eff)
+    raw = json.dumps(bundle, separators=(",", ":")).encode("utf-8")
+    if "gzip" in request.headers.get("accept-encoding", "").lower():
+        gz = gzip.compress(raw, compresslevel=5)
+        return Response(content=gz, media_type="application/json", headers={"Content-Encoding": "gzip"})
+    return Response(content=raw, media_type="application/json")
 
 
 @app.post("/api/agent/remote/{session_id}/respond")
@@ -1348,9 +1476,194 @@ def delete_group(group_id: int, request: Request, user: dict = Depends(require_p
                     detail=f"Não é possível excluir o grupo '{g['name']}': existem {len(linked)} estação(ões) associada(s) ({preview}). Remova ou mova as estações para outro grupo primeiro.",
                 )
 
+            cur.execute("DELETE FROM security_policies WHERE scope_type='group' AND scope_id=%s", (group_id,))
             cur.execute("DELETE FROM machine_groups WHERE id=%s", (group_id,))
             add_audit(cur, admin, "group_delete", g["name"], client_ip(request), f"grupo_id={group_id}")
     return {"ok": True, "deleted": g["name"]}
+
+
+# --- Politicas de Seguranca e Threat Intelligence ---
+@app.get("/api/security/overview")
+def security_overview(user: dict = Depends(require_user)):
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            all_pol = _load_all_policy_rows(cur)
+            groups = _fetch_groups(cur)
+            cur.execute("SELECT id, hostname, display_name, group_id, policy_hash, last_seen FROM machines ORDER BY hostname ASC")
+            m_rows = cur.fetchall()
+
+    feeds_meta = security_feeds.load_feeds_meta(FEEDS_DIR)
+    g_cfg = security_feeds.sanitize_policy_config(all_pol["global"].get("config", {}), is_global=True)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    synced_count = 0
+    online_count = 0
+    for r in m_rows:
+        ls = r["last_seen"]
+        online = bool(ls and (now - ls).total_seconds() <= 30)
+        if online:
+            online_count += 1
+        grp_cfg = all_pol["group"].get(int(r["group_id"]), {}).get("config", {}) if r["group_id"] else {}
+        m_cfg = all_pol["machine"].get(int(r["id"]), {}).get("config", {})
+        eff, _ = security_feeds.resolve_effective_policy(g_cfg, grp_cfg, m_cfg)
+        exp_hash = security_feeds.compute_policy_hash(eff, feeds_meta)
+        if r["policy_hash"] and r["policy_hash"] == exp_hash:
+            synced_count += 1
+
+    return {
+        "feeds": feeds_meta,
+        "global_policy": {
+            "config": g_cfg,
+            "updated_by": all_pol["global"].get("updated_by", ""),
+            "updated_at": all_pol["global"].get("updated_at"),
+        },
+        "group_overrides": {str(k): v for k, v in all_pol["group"].items()},
+        "machine_overrides": {str(k): v for k, v in all_pol["machine"].items()},
+        "groups": groups,
+        "stats": {
+            "total_machines": len(m_rows),
+            "online_machines": online_count,
+            "synced_machines": synced_count,
+        },
+    }
+
+
+@app.get("/api/security/policy/{scope_type}/{scope_id}")
+def get_security_policy(scope_type: str, scope_id: int, user: dict = Depends(require_user)):
+    if scope_type not in ("global", "group", "machine"):
+        raise HTTPException(status_code=400, detail="Escopo invalido (use global, group ou machine).")
+    if scope_type == "global":
+        scope_id = 0
+
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            g_raw, g_by, g_at = _load_policy_row(cur, "global", 0)
+            g_cfg = security_feeds.sanitize_policy_config(g_raw, is_global=True)
+            grp_cfg = {}
+            m_cfg = {}
+            updated_by, updated_at = g_by, g_at
+            target_label = "Padrão Global (toda a frota)"
+
+            if scope_type == "group":
+                cur.execute("SELECT id, name FROM machine_groups WHERE id=%s", (scope_id,))
+                g = cur.fetchone()
+                if not g:
+                    raise HTTPException(status_code=404, detail="Grupo nao encontrado.")
+                target_label = f"Grupo: {g['name']}"
+                grp_raw, updated_by, updated_at = _load_policy_row(cur, "group", scope_id)
+                grp_cfg = security_feeds.sanitize_policy_config(grp_raw, is_global=False)
+                raw_cfg = grp_cfg
+                eff, sources = security_feeds.resolve_effective_policy(g_cfg, grp_cfg, {})
+            elif scope_type == "machine":
+                cur.execute("SELECT id, hostname, display_name, group_id, policy_hash FROM machines WHERE id=%s", (scope_id,))
+                m = cur.fetchone()
+                if not m:
+                    raise HTTPException(status_code=404, detail="Estacao nao encontrada.")
+                target_label = f"Estação: {m['display_name'] or m['hostname']}"
+                if m["group_id"]:
+                    grp_raw, _, _ = _load_policy_row(cur, "group", int(m["group_id"]))
+                    grp_cfg = security_feeds.sanitize_policy_config(grp_raw, is_global=False)
+                m_raw, updated_by, updated_at = _load_policy_row(cur, "machine", scope_id)
+                m_cfg = security_feeds.sanitize_policy_config(m_raw, is_global=False)
+                raw_cfg = m_cfg
+                eff, sources = security_feeds.resolve_effective_policy(g_cfg, grp_cfg, m_cfg)
+            else:
+                raw_cfg = g_cfg
+                eff, sources = security_feeds.resolve_effective_policy(g_cfg, {}, {})
+
+    feeds_meta = security_feeds.load_feeds_meta(FEEDS_DIR)
+    inherited_eff, _ = security_feeds.resolve_effective_policy(
+        g_cfg,
+        grp_cfg if scope_type == "machine" else {},
+        {},
+    )
+    return {
+        "scope_type": scope_type,
+        "scope_id": scope_id,
+        "target_label": target_label,
+        "config": raw_cfg,
+        "effective": eff,
+        "inherited": inherited_eff,
+        "sources": sources,
+        "policy_hash": security_feeds.compute_policy_hash(eff, feeds_meta),
+        "updated_by": updated_by,
+        "updated_at": updated_at,
+    }
+
+
+@app.put("/api/security/policy/{scope_type}/{scope_id}")
+def save_security_policy(
+    scope_type: str,
+    scope_id: int,
+    body: SecurityPolicyBody,
+    request: Request,
+    user: dict = Depends(require_perm("can_commands", "can_edit_machines")),
+):
+    if scope_type not in ("global", "group", "machine"):
+        raise HTTPException(status_code=400, detail="Escopo invalido.")
+    if scope_type == "global":
+        scope_id = 0
+    admin = user["username"]
+    raw_in = body.model_dump() if hasattr(body, "model_dump") else body.dict()
+    clean_cfg = security_feeds.sanitize_policy_config(raw_in, is_global=(scope_type == "global"))
+
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            target_name = "global"
+            if scope_type == "group":
+                cur.execute("SELECT id, name FROM machine_groups WHERE id=%s", (scope_id,))
+                g = cur.fetchone()
+                if not g:
+                    raise HTTPException(status_code=404, detail="Grupo nao encontrado.")
+                target_name = f"grupo:{g['name']}"
+            elif scope_type == "machine":
+                cur.execute("SELECT id, hostname FROM machines WHERE id=%s", (scope_id,))
+                m = cur.fetchone()
+                if not m:
+                    raise HTTPException(status_code=404, detail="Estacao nao encontrada.")
+                target_name = m["hostname"]
+
+            cur.execute(
+                """
+                INSERT INTO security_policies (scope_type, scope_id, config_json, updated_by, updated_at)
+                VALUES (%s, %s, %s, %s, NOW())
+                ON CONFLICT (scope_type, scope_id)
+                DO UPDATE SET config_json=EXCLUDED.config_json, updated_by=EXCLUDED.updated_by, updated_at=NOW()
+                """,
+                (scope_type, scope_id, json.dumps(clean_cfg, sort_keys=True), admin),
+            )
+            active_flags = [k for k in security_feeds.POLICY_BOOL_KEYS if clean_cfg.get(k) is True]
+            disabled_flags = [k for k in security_feeds.POLICY_BOOL_KEYS if clean_cfg.get(k) is False]
+            details = f"on=[{','.join(active_flags)}] off=[{','.join(disabled_flags)}] block={len(clean_cfg['custom_block_domains'])} allow={len(clean_cfg['custom_allow_domains'])}"
+            add_audit(cur, admin, "security_policy_update", target_name, client_ip(request), details[:240])
+
+    return {"ok": True, "policy": get_security_policy(scope_type, scope_id, user)}
+
+
+@app.delete("/api/security/policy/{scope_type}/{scope_id}")
+def reset_security_policy(
+    scope_type: str,
+    scope_id: int,
+    request: Request,
+    user: dict = Depends(require_perm("can_commands", "can_edit_machines")),
+):
+    if scope_type not in ("group", "machine"):
+        raise HTTPException(status_code=400, detail="Apenas politicas de grupo ou estacao podem ser resetadas para herdar.")
+    admin = user["username"]
+    with db_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM security_policies WHERE scope_type=%s AND scope_id=%s", (scope_type, scope_id))
+            add_audit(cur, admin, "security_policy_reset", f"{scope_type}:{scope_id}", client_ip(request), "restaurado para heranca")
+    return {"ok": True}
+
+
+@app.post("/api/security/feeds/refresh")
+async def refresh_security_feeds(request: Request, user: dict = Depends(require_perm("can_commands", "can_edit_machines"))):
+    meta = await asyncio.to_thread(security_feeds.update_all_feeds, FEEDS_DIR)
+    summary = ", ".join(f"{k}={v['count']}" for k, v in meta.items())
+    with db_conn() as conn:
+        with conn.cursor() as cur:
+            add_audit(cur, user["username"], "security_feeds_refresh", "feeds", client_ip(request), summary[:240])
+    return {"ok": True, "feeds": meta}
 
 
 @app.get("/api/machines")
@@ -1541,6 +1854,7 @@ async def delete_machine(machine_id: int, request: Request, user: dict = Depends
             cur.execute("SELECT id FROM remote_sessions WHERE machine_id=%s AND status='approved'", (machine_id,))
             active_sids = [r["id"] for r in cur.fetchall()]
 
+            cur.execute("DELETE FROM security_policies WHERE scope_type='machine' AND scope_id=%s", (machine_id,))
             cur.execute("DELETE FROM machines WHERE id=%s", (machine_id,))
             details = f"apelido={m['display_name'] or '-'} usuario={m['usuario']} ip={m['ip_local'] or '-'} mac={m['mac'] or '-'}"
             add_audit(cur, admin, "delete_machine", m["hostname"], client_ip(request), details)

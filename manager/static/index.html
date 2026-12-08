@@ -1216,6 +1216,100 @@
   }
   .color-swatch:hover { transform: scale(1.1); }
   .color-swatch.selected { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.28); transform: scale(1.1); }
+
+  /* Security Policies */
+  .feeds-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: rgba(5, 12, 24, 0.55);
+    border: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .feeds-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    align-items: center;
+  }
+  .feed-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: rgba(56, 189, 248, 0.08);
+    border: 1px solid rgba(148, 180, 226, 0.2);
+    color: var(--text-soft);
+  }
+  .feed-chip strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .scope-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(148, 180, 226, 0.12);
+  }
+  .sec-section-title {
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.65px;
+    color: var(--accent);
+    margin: 16px 0 10px;
+  }
+  .policy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 12px;
+  }
+  .policy-card {
+    background: rgba(5, 12, 24, 0.52);
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .policy-card.eff-on { border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.05); }
+  .policy-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .policy-card-head strong { font-size: 13.5px; color: var(--text); display: block; }
+  .policy-card-head p { font-size: 11.5px; color: var(--muted); margin: 3px 0 0; line-height: 1.4; }
+  .tri-toggle {
+    display: inline-flex;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: #06101f;
+    width: fit-content;
+  }
+  .tri-toggle button {
+    background: transparent;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 0;
+    border-right: 1px solid var(--border);
+  }
+  .tri-toggle button:last-child { border-right: 0; }
+  .tri-toggle button.sel-inherit { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; }
+  .tri-toggle button.sel-on { background: rgba(34, 197, 94, 0.24); color: #86efac; }
+  .tri-toggle button.sel-off { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
 </style>
 </head>
 <body>
@@ -1366,6 +1460,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
           Grupos <span class="tab-count" id="tabCountGroups">0</span>
         </button>
+        <button id="tabSecurity" onclick="showTab('security')">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Segurança
+        </button>
         <button id="tabRemote" onclick="showTab('remote')">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M10 14L21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
           Sessões Remotas <span class="tab-count" id="tabCountRemote">-</span>
@@ -1470,6 +1568,79 @@
         </button>
       </div>
       <div id="groupsContainer"></div>
+    </div>
+
+    <!-- Aba Segurança & Políticas -->
+    <div id="securityPane" class="card hidden">
+      <div class="feeds-strip">
+        <div>
+          <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px">
+            Bases Mundiais de Segurança (Threat Intelligence)
+            <span id="secSyncStat" class="sub" style="margin-left:8px;font-weight:500"></span>
+          </div>
+          <div class="feeds-badges" id="secFeedsBadges">
+            <span class="sub">Carregando bases...</span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="sub" id="secFeedsUpdated"></span>
+          <button id="btnRefreshFeeds" class="ghost sm hidden" onclick="refreshSecurityFeeds()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            Atualizar bases agora
+          </button>
+        </div>
+      </div>
+
+      <div class="scope-bar">
+        <div class="pills">
+          <button class="pill active" id="secScopeGlobal" onclick="selectSecurityScope('global', 0)">Global (Padrão)</button>
+          <button class="pill" id="secScopeGroup" onclick="selectSecurityScope('group')">Por Grupo</button>
+          <button class="pill" id="secScopeMachine" onclick="selectSecurityScope('machine')">Por Estação</button>
+        </div>
+        <select id="secGroupSel" class="sort-select hidden" onchange="onSecurityTargetChange('group', this.value)" style="min-width:210px"></select>
+        <select id="secMachineSel" class="sort-select hidden" onchange="onSecurityTargetChange('machine', this.value)" style="min-width:240px"></select>
+        <span id="secScopeHint" class="sub" style="margin-left:auto"></span>
+        <button id="btnResetPolicy" class="danger-soft sm hidden" onclick="resetCurrentSecurityPolicy()">Restaurar herança</button>
+      </div>
+
+      <div id="secPolicyEditor">
+        <div class="callout" style="margin:0 0 10px">
+          <strong>Seu DNS corporativo é mantido 100% intacto.</strong> Os bloqueios de categorias, sites personalizados e IPs maliciosos são aplicados localmente nas estações (em <span class="mono">/etc/hosts</span>, políticas gerenciadas do Chrome/Firefox e tabela <span class="mono">nftables</span>) em até 5 segundos após salvar.
+        </div>
+
+        <div class="sec-section-title">Categorias de Bloqueio &amp; Firewall</div>
+        <div class="policy-grid" id="secCatGrid"></div>
+
+        <div class="sec-section-title">Proteção do Navegador (Chrome / Firefox)</div>
+        <div class="policy-grid" id="secBrowserGrid"></div>
+
+        <div class="sec-section-title">Domínios Personalizados &amp; Exceções</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">
+          <div>
+            <label for="secCustomBlock">Sites bloqueados extras (1 domínio por linha)</label>
+            <textarea id="secCustomBlock" class="mono" rows="4" placeholder="Ex:&#10;bet365.com&#10;shopee.com.br&#10;youtube.com"></textarea>
+            <div id="secInheritedBlock" class="sub" style="margin-top:4px"></div>
+          </div>
+          <div>
+            <label for="secCustomAllow">Sites liberados / Exceções (1 domínio por linha)</label>
+            <textarea id="secCustomAllow" class="mono" rows="4" placeholder="Ex:&#10;instagram.com&#10;site-parceiro.com.br"></textarea>
+            <div id="secInheritedAllow" class="sub" style="margin-top:4px"></div>
+          </div>
+          <div>
+            <label for="secAllowedExt">IDs de extensões permitidas no Chrome (opcional)</label>
+            <textarea id="secAllowedExt" class="mono" rows="4" placeholder="Ex: ID de 32 letras da Chrome Web Store&#10;(1 por linha, usado quando extensões estiverem bloqueadas)"></textarea>
+            <div id="secInheritedExt" class="sub" style="margin-top:4px"></div>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid rgba(148,180,226,0.12)">
+          <span class="sub" id="secPolicyMeta"></span>
+          <button id="btnSaveSecurityPolicy" class="accent hidden" onclick="saveCurrentSecurityPolicy()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            Salvar política de segurança
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Aba Sessões Remotas -->
@@ -1585,7 +1756,29 @@ const ICONS = {
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
 };
+
+const SECURITY_CAT_RULES = [
+  { key: 'block_malware', title: 'Malware & Phishing', desc: 'Bloqueia domínios de golpes, ransomware e distribuição de vírus (Abuse.ch URLhaus + HaGeZi).' },
+  { key: 'block_adult', title: 'Conteúdo Adulto / Pornografia', desc: 'Bloqueia sites pornográficos e adultos pela base mundial consolidada (StevenBlack).' },
+  { key: 'block_gambling', title: 'Apostas / Jogos de Azar', desc: 'Bloqueia casas de apostas esportivas, cassinos online e jogos de azar.' },
+  { key: 'block_social', title: 'Redes Sociais', desc: 'Bloqueia Facebook, Instagram, TikTok, X/Twitter, Threads, Reddit, Kwai e Twitch (mantém WhatsApp/LinkedIn).' },
+  { key: 'block_malicious_ips', title: 'IPs Maliciosos no Firewall (nftables)', desc: 'Bloqueia entrada e saída para redes de botnets/C2 (Spamhaus DROP + Abuse.ch Feodo) e registra no Graylog.' },
+];
+
+const SECURITY_BROWSER_RULES = [
+  { key: 'chrome_safe_browsing', title: 'Chrome: Safe Browsing Reforçado', desc: 'Trava a proteção máxima contra sites falsos e arquivos maliciosos em tempo real.' },
+  { key: 'chrome_disable_doh', title: 'Chrome: Travar DNS da empresa', desc: 'Desativa DNS-over-HTTPS (DoH) no Chrome para impedir que o usuário burle o seu DNS corporativo.' },
+  { key: 'chrome_block_dangerous_downloads', title: 'Chrome: Bloquear downloads perigosos', desc: 'Impede automaticamente o download de arquivos maliciosos ou suspeitos no navegador.' },
+  { key: 'chrome_block_extensions', title: 'Chrome: Bloquear extensões livres', desc: 'Impede instalar extensões de terceiros (libera apenas os IDs listados abaixo).' },
+];
+
+let secScopeType = 'global';
+let secScopeId = 0;
+let secOverview = null;
+let secCurrent = null;
+let secDraft = {};
 
 const GROUP_COLORS = ['#38bdf8', '#ff9f1a', '#22c55e', '#a78bfa', '#f472b6', '#2dd4bf', '#facc15', '#94a3b8'];
 
@@ -1843,13 +2036,14 @@ function showTab(t) {
   if (t === 'remote' && !(hasPerm('can_remote') || hasPerm('can_audit'))) t = 'machines';
   currentTab = t;
   closeActionMenu();
-  ['machines', 'groups', 'remote', 'audit', 'users'].forEach(k => {
+  ['machines', 'groups', 'security', 'remote', 'audit', 'users'].forEach(k => {
     document.getElementById(k + 'Pane').classList.toggle('hidden', k !== t);
     const btn = document.getElementById('tab' + k[0].toUpperCase() + k.slice(1));
     if (btn) btn.classList.toggle('active', k === t);
   });
   if (t === 'machines') loadMachines();
   if (t === 'groups') loadGroups();
+  if (t === 'security') loadSecurityTab();
   if (t === 'remote') loadRemoteSessions();
   if (t === 'audit') loadAudit();
   if (t === 'users') loadPortalUsers();
@@ -1858,6 +2052,7 @@ function showTab(t) {
 function refreshCurrentTab() {
   if (currentTab === 'machines') loadMachines();
   else if (currentTab === 'groups') loadGroups();
+  else if (currentTab === 'security') loadSecurityTab();
   else if (currentTab === 'remote') loadRemoteSessions();
   else if (currentTab === 'users') loadPortalUsers();
   else loadAudit();
@@ -2631,6 +2826,7 @@ function openActionMenu(event, id) {
   if (hasPerm('can_edit_machines')) {
     items.push(`<button class="dropdown-item" onclick="closeActionMenu();openAssignGroupModal(${id})">${ICONS.folder} Mover para Grupo</button>`);
   }
+  items.push(`<button class="dropdown-item" onclick="closeActionMenu();openSecurityScope('machine', ${id})">${ICONS.shield} Política de Segurança</button>`);
   if (hasPerm('can_shell')) {
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();openShellModal(${id})">${ICONS.terminal} Console Shell Remoto</button>`);
   }
@@ -2839,7 +3035,10 @@ function renderGroups() {
         <div class="group-card-desc">${esc(g.description || 'Sem descrição.')}</div>
         <div class="group-stations-preview">${previewHtml}</div>
         <div class="group-card-foot">
-          <button class="ghost sm" onclick="setGroupFilter('${g.id}')">${ICONS.monitor} Ver estações (${count})</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="ghost sm" onclick="setGroupFilter('${g.id}')">${ICONS.monitor} Ver (${count})</button>
+            <button class="ghost sm" onclick="openSecurityScope('group', ${g.id})" title="Configurar bloqueios e política de segurança deste grupo">${ICONS.shield} Segurança</button>
+          </div>
           ${canEdit ? `
             <div style="display:flex;gap:6px">
               <button class="ghost sm" onclick="openGroupModal(${g.id})" title="Editar grupo">${ICONS.edit} Editar</button>
@@ -3015,6 +3214,280 @@ async function saveQuickGroup(e, machineId) {
     await loadMachines(true);
   } catch (err) {
     toast(err.message, 'err');
+    if (btn) btn.disabled = false;
+  }
+}
+
+/* --- Aba Segurança & Políticas (Global -> Grupo -> Estação) --- */
+function canEditSecurity() {
+  return hasPerm('can_commands') || hasPerm('can_edit_machines');
+}
+
+function openSecurityScope(scopeType, scopeId = 0) {
+  secScopeType = scopeType;
+  secScopeId = Number(scopeId || 0);
+  showTab('security');
+}
+
+async function loadSecurityTab() {
+  try {
+    const [ov] = await Promise.all([
+      api('/api/security/overview'),
+      machines.length ? Promise.resolve() : loadMachines(true),
+    ]);
+    secOverview = ov;
+    if (Array.isArray(ov.groups)) groups = ov.groups;
+    renderSecurityFeeds();
+    syncSecurityScopeSelectors();
+    await loadSelectedSecurityPolicy();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function renderSecurityFeeds() {
+  const canEdit = canEditSecurity();
+  document.getElementById('btnRefreshFeeds').classList.toggle('hidden', !canEdit);
+  document.getElementById('btnSaveSecurityPolicy').classList.toggle('hidden', !canEdit);
+
+  if (!secOverview) return;
+  const feeds = secOverview.feeds || {};
+  const stats = secOverview.stats || {};
+  document.getElementById('secSyncStat').textContent =
+    stats.total_machines ? `· ${stats.synced_machines || 0} de ${stats.total_machines} estações sincronizadas` : '';
+
+  const order = ['malware', 'adult', 'gambling', 'social', 'malicious_ips'];
+  let latestTs = null;
+  document.getElementById('secFeedsBadges').innerHTML = order.map(k => {
+    const f = feeds[k] || { label: k, count: 0, status: 'pending' };
+    if (f.updated_at && (!latestTs || f.updated_at > latestTs)) latestTs = f.updated_at;
+    const dotColor = f.status === 'ok' ? '#22c55e' : (f.status === 'error' ? '#ef4444' : '#ff9f1a');
+    const unit = f.kind === 'ips' ? 'IPs/CIDRs' : 'domínios';
+    return `<span class="feed-chip" title="${esc(f.error || 'Base pronta')}"><span class="group-dot" style="background:${dotColor}"></span>${esc(f.label)}: <strong>${Number(f.count || 0).toLocaleString('pt-BR')}</strong> ${unit}</span>`;
+  }).join('');
+  document.getElementById('secFeedsUpdated').textContent = latestTs ? `Atualizadas em ${fmtDate(latestTs)}` : 'Aguardando 1ª sincronização';
+}
+
+function syncSecurityScopeSelectors() {
+  const gSel = document.getElementById('secGroupSel');
+  const mSel = document.getElementById('secMachineSel');
+  const gOverrides = (secOverview && secOverview.group_overrides) || {};
+  const mOverrides = (secOverview && secOverview.machine_overrides) || {};
+
+  gSel.innerHTML = groups.length
+    ? groups.map(g => `<option value="${g.id}">${esc(g.name)} (${g.machine_count || 0})${gOverrides[String(g.id)] ? ' ★' : ''}</option>`).join('')
+    : '<option value="0">Nenhum grupo criado</option>';
+
+  const sortedMachines = [...machines].sort((a, b) => natCmp(a.display_name || a.hostname, b.display_name || b.hostname));
+  mSel.innerHTML = sortedMachines.length
+    ? sortedMachines.map(m => `<option value="${m.id}">${esc(m.display_name ? `${m.display_name} (${m.hostname})` : m.hostname)}${mOverrides[String(m.id)] ? ' ★' : ''}</option>`).join('')
+    : '<option value="0">Nenhuma estação cadastrada</option>';
+
+  if (secScopeType === 'group') {
+    if (!groups.some(g => Number(g.id) === Number(secScopeId))) secScopeId = groups.length ? Number(groups[0].id) : 0;
+    gSel.value = String(secScopeId);
+  } else if (secScopeType === 'machine') {
+    if (!sortedMachines.some(m => Number(m.id) === Number(secScopeId))) secScopeId = sortedMachines.length ? Number(sortedMachines[0].id) : 0;
+    mSel.value = String(secScopeId);
+  } else {
+    secScopeId = 0;
+  }
+
+  document.getElementById('secScopeGlobal').classList.toggle('active', secScopeType === 'global');
+  document.getElementById('secScopeGroup').classList.toggle('active', secScopeType === 'group');
+  document.getElementById('secScopeMachine').classList.toggle('active', secScopeType === 'machine');
+  gSel.classList.toggle('hidden', secScopeType !== 'group');
+  mSel.classList.toggle('hidden', secScopeType !== 'machine');
+}
+
+async function selectSecurityScope(scopeType, explicitId = null) {
+  secScopeType = scopeType;
+  if (explicitId !== null) secScopeId = Number(explicitId || 0);
+  syncSecurityScopeSelectors();
+  await loadSelectedSecurityPolicy();
+}
+
+async function onSecurityTargetChange(scopeType, val) {
+  secScopeType = scopeType;
+  secScopeId = Number(val || 0);
+  await loadSelectedSecurityPolicy();
+}
+
+async function loadSelectedSecurityPolicy() {
+  const editor = document.getElementById('secPolicyEditor');
+  if ((secScopeType === 'group' || secScopeType === 'machine') && !secScopeId) {
+    editor.classList.add('hidden');
+    document.getElementById('secScopeHint').textContent = secScopeType === 'group' ? 'Crie um grupo primeiro na aba Grupos.' : 'Nenhuma estação disponível.';
+    document.getElementById('btnResetPolicy').classList.add('hidden');
+    return;
+  }
+  editor.classList.remove('hidden');
+  try {
+    const d = await api(`/api/security/policy/${secScopeType}/${secScopeId}`);
+    secCurrent = d;
+    secDraft = JSON.parse(JSON.stringify(d.config || {}));
+    renderSecurityPolicyEditor();
+  } catch (err) {
+    toast(err.message, 'err');
+  }
+}
+
+function setSecRuleValue(key, val) {
+  if (!canEditSecurity()) return;
+  secDraft[key] = val;
+  renderSecurityRuleGrids();
+}
+
+function renderSecurityRuleGrids() {
+  if (!secCurrent) return;
+  const isGlobal = secScopeType === 'global';
+  const inherited = secCurrent.inherited || {};
+  const canEdit = canEditSecurity();
+  const disAttr = canEdit ? '' : 'disabled';
+
+  const renderCard = (rule) => {
+    const rawVal = secDraft[rule.key];
+    const inhVal = Boolean(inherited[rule.key]);
+    const effVal = isGlobal ? Boolean(rawVal) : (rawVal === null || rawVal === undefined ? inhVal : Boolean(rawVal));
+
+    let toggleHtml = '';
+    if (isGlobal) {
+      toggleHtml = `
+        <div class="tri-toggle">
+          <button type="button" ${disAttr} class="${!effVal ? 'sel-off' : ''}" onclick="setSecRuleValue('${rule.key}', false)">Desativado</button>
+          <button type="button" ${disAttr} class="${effVal ? 'sel-on' : ''}" onclick="setSecRuleValue('${rule.key}', true)">Ativado</button>
+        </div>
+      `;
+    } else {
+      const isInh = rawVal === null || rawVal === undefined;
+      toggleHtml = `
+        <div class="tri-toggle">
+          <button type="button" ${disAttr} class="${isInh ? 'sel-inherit' : ''}" onclick="setSecRuleValue('${rule.key}', null)">Herdar (${inhVal ? 'ON' : 'OFF'})</button>
+          <button type="button" ${disAttr} class="${rawVal === true ? 'sel-on' : ''}" onclick="setSecRuleValue('${rule.key}', true)">Ativar</button>
+          <button type="button" ${disAttr} class="${rawVal === false ? 'sel-off' : ''}" onclick="setSecRuleValue('${rule.key}', false)">Desativar</button>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="policy-card ${effVal ? 'eff-on' : ''}">
+        <div class="policy-card-head">
+          <div>
+            <strong>${esc(rule.title)}</strong>
+            <p>${esc(rule.desc)}</p>
+          </div>
+          <span class="badge ${effVal ? 'on' : 'off'}" style="font-size:10px">${effVal ? 'ATIVO' : 'INATIVO'}</span>
+        </div>
+        ${toggleHtml}
+      </div>
+    `;
+  };
+
+  document.getElementById('secCatGrid').innerHTML = SECURITY_CAT_RULES.map(renderCard).join('');
+  document.getElementById('secBrowserGrid').innerHTML = SECURITY_BROWSER_RULES.map(renderCard).join('');
+}
+
+function renderSecurityPolicyEditor() {
+  if (!secCurrent) return;
+  const canEdit = canEditSecurity();
+  renderSecurityRuleGrids();
+
+  const blkEl = document.getElementById('secCustomBlock');
+  const alwEl = document.getElementById('secCustomAllow');
+  const extEl = document.getElementById('secAllowedExt');
+  blkEl.value = (secDraft.custom_block_domains || []).join('\n');
+  alwEl.value = (secDraft.custom_allow_domains || []).join('\n');
+  extEl.value = (secDraft.chrome_allowed_extensions || []).join('\n');
+  blkEl.disabled = !canEdit;
+  alwEl.disabled = !canEdit;
+  extEl.disabled = !canEdit;
+
+  const inh = secCurrent.inherited || {};
+  const isChild = secScopeType !== 'global';
+  document.getElementById('secInheritedBlock').textContent = (isChild && (inh.custom_block_domains || []).length)
+    ? `Herdados: ${inh.custom_block_domains.join(', ')}` : '';
+  document.getElementById('secInheritedAllow').textContent = (isChild && (inh.custom_allow_domains || []).length)
+    ? `Herdados: ${inh.custom_allow_domains.join(', ')}` : '';
+  document.getElementById('secInheritedExt').textContent = (isChild && (inh.chrome_allowed_extensions || []).length)
+    ? `Herdadas: ${inh.chrome_allowed_extensions.join(', ')}` : '';
+
+  const hasOverrides = isChild && (
+    Object.keys(secDraft).some(k => !k.startsWith('custom_') && k !== 'chrome_allowed_extensions' && secDraft[k] !== null && secDraft[k] !== undefined)
+    || (secDraft.custom_block_domains || []).length > 0
+    || (secDraft.custom_allow_domains || []).length > 0
+    || (secDraft.chrome_allowed_extensions || []).length > 0
+  );
+  document.getElementById('btnResetPolicy').classList.toggle('hidden', !(canEdit && hasOverrides));
+  document.getElementById('secScopeHint').textContent = secCurrent.target_label || '';
+  document.getElementById('secPolicyMeta').textContent = secCurrent.updated_at
+    ? `Última alteração: ${fmtDate(secCurrent.updated_at)} por ${secCurrent.updated_by || '-'} · Hash: ${secCurrent.policy_hash}`
+    : `Usando padrão inicial · Hash: ${secCurrent.policy_hash}`;
+}
+
+function parseLinesInput(id) {
+  const el = document.getElementById(id);
+  if (!el) return [];
+  return (el.value || '').split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+}
+
+async function saveCurrentSecurityPolicy() {
+  const btn = document.getElementById('btnSaveSecurityPolicy');
+  if (btn) btn.disabled = true;
+  const payload = {
+    ...secDraft,
+    custom_block_domains: parseLinesInput('secCustomBlock'),
+    custom_allow_domains: parseLinesInput('secCustomAllow'),
+    chrome_allowed_extensions: parseLinesInput('secAllowedExt'),
+  };
+  try {
+    const res = await api(`/api/security/policy/${secScopeType}/${secScopeId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (res.policy) {
+      secCurrent = res.policy;
+      secDraft = JSON.parse(JSON.stringify(res.policy.config || {}));
+    }
+    toast('Política de segurança salva! As estações online aplicarão em até 5 segundos.', 'ok');
+    await loadSecurityTab();
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function resetCurrentSecurityPolicy() {
+  if (secScopeType === 'global') return;
+  confirmModal(
+    'Restaurar herança?',
+    'Todas as exceções deste escopo serão removidas e ele voltará a herdar 100% do nível superior.',
+    'Restaurar herança',
+    true,
+    async () => {
+      try {
+        await api(`/api/security/policy/${secScopeType}/${secScopeId}`, { method: 'DELETE' });
+        toast('Política restaurada para herança.', 'ok');
+        await loadSecurityTab();
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    }
+  );
+}
+
+async function refreshSecurityFeeds() {
+  const btn = document.getElementById('btnRefreshFeeds');
+  if (btn) btn.disabled = true;
+  toast('Atualizando bases mundiais de segurança (Abuse.ch, StevenBlack, HaGeZi, Spamhaus)...', 'ok');
+  try {
+    const res = await api('/api/security/feeds/refresh', { method: 'POST' });
+    if (secOverview && res.feeds) secOverview.feeds = res.feeds;
+    renderSecurityFeeds();
+    toast('Bases mundiais atualizadas com sucesso!', 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+  } finally {
     if (btn) btn.disabled = false;
   }
 }

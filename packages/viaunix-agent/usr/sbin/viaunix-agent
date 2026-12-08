@@ -17,6 +17,12 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, "/usr/lib/viaunix-agent")
+try:
+    import policy as sec_policy  # noqa: E402
+except Exception:
+    sec_policy = None
+
 CONF_PATH = "/etc/viaunix/provision.conf"
 STATE_DIR = "/var/lib/viaunix-agent"
 TOKEN_PATH = os.path.join(STATE_DIR, "token")
@@ -740,7 +746,35 @@ def run_command(cfg: dict, token: str, cmd: dict) -> None:
     post_json(result_url, {"status": "failed", "output": f"Acao desconhecida: {action}"}, hdr)
 
 
+_POLICY_SYNC_LOCK = threading.Lock()
+
+
+def sync_security_policy(cfg: dict, token: str, expected_hash: str) -> None:
+    if sec_policy is None or not expected_hash:
+        return
+    if not _POLICY_SYNC_LOCK.acquire(blocking=False):
+        return
+    try:
+        if sec_policy.read_local_policy_hash() == expected_hash:
+            return
+        bundle = sec_policy.fetch_policy_bundle(cfg["BASE_URL"], token)
+        res = sec_policy.apply_bundle(bundle)
+        print(
+            f"[viaunix-agent] politica de seguranca aplicada: hash={res['policy_hash']} hosts={res['hosts']} ips={res['ips']}",
+            flush=True,
+        )
+    except Exception as exc:
+        print(f"[viaunix-agent] erro aplicando politica de seguranca: {exc}", file=sys.stderr, flush=True)
+    finally:
+        _POLICY_SYNC_LOCK.release()
+
+
 def main() -> None:
+    if sec_policy is not None:
+        try:
+            sec_policy.reload_saved_nft_threats()
+        except Exception:
+            pass
     rd_cache = ""
     tick = 0
     while True:
@@ -754,6 +788,7 @@ def main() -> None:
             rd_cache = get_rustdesk_id()
         tick += 1
 
+        local_policy_hash = sec_policy.read_local_policy_hash() if sec_policy is not None else ""
         hb = {
             "hostname": socket.gethostname(),
             "ip_local": get_local_ip(),
@@ -761,6 +796,7 @@ def main() -> None:
             "rustdesk_id": rd_cache,
             "logged_user": get_logged_user(),
             "os_version": get_os_version(),
+            "policy_hash": local_policy_hash,
             "cpu_percent": get_cpu_percent(),
             "mem_percent": get_mem_percent(),
             "disk_percent": get_disk_percent(),
@@ -770,6 +806,13 @@ def main() -> None:
         if code == 403 and os.path.isfile(TOKEN_PATH):
             os.remove(TOKEN_PATH)
         elif code == 200:
+            exp_policy_hash = str(resp.get("policy_hash") or "").strip()
+            if sec_policy is not None and exp_policy_hash and exp_policy_hash != local_policy_hash:
+                threading.Thread(
+                    target=sync_security_policy,
+                    args=(cfg, token, exp_policy_hash),
+                    daemon=True,
+                ).start()
             if resp.get("remote_request"):
                 threading.Thread(
                     target=handle_remote_request,

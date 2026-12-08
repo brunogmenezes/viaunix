@@ -5,6 +5,15 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.18] - 2026-12-08
+
+### Adicionado
+- `manager/` + `viaunix-agent` 1.3.0: **Políticas de Segurança & Threat Intelligence** com herança em 3 níveis (**Global → Grupo → Estação**), mantendo 100% o DNS próprio da empresa:
+  - Nova aba **Segurança** no Manager (`manager/security_feeds.py`, tabela `security_policies`, endpoints `/api/security/*` e `/api/agent/policy`) com atalhos diretos em cada Grupo e no menu `⋯` de cada Estação.
+  - Bases mundiais atualizadas automaticamente a cada 24h (ou sob demanda pelo botão **Atualizar bases agora**): **Malware & Phishing** (Abuse.ch URLhaus + HaGeZi TIF), **Conteúdo Adulto / Pornografia** (StevenBlack), **Apostas / Jogos de Azar**, **Redes Sociais** e **IPs Maliciosos no Firewall** (Spamhaus DROP + Abuse.ch Feodo, sempre filtrando faixas privadas/RFC1918).
+  - Controles gerenciados do **Google Chrome** e **Firefox ESR**: Safe Browsing Reforçado, travamento do DNS corporativo (DoH desativado), bloqueio de downloads perigosos, bloqueio de extensões livres (com allowlist opcional), além de listas personalizadas de **Sites bloqueados** e **Sites liberados (exceções)**.
+  - Aplicação automática nas estações via `viaunix-agent` 1.3.0 (`/usr/lib/viaunix-agent/policy.py`) em até 5 segundos quando o `policy_hash` muda: bloco gerenciado em `/etc/hosts`, políticas do Chrome/Firefox e tabela dedicada `nftables` (`table inet viaunix_threat`) com log `[viaunix-fw threat-in/out]` para o Graylog.
+
 ## [1.2.17] - 2026-12-08
 
 ### Adicionado
