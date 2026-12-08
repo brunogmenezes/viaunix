@@ -2509,6 +2509,57 @@ async function saveAutoUpdateSettings(e) {
   }
 }
 
+function openForce2faModal(machineId) {
+  const m = getMachine(machineId);
+  if (!m) return;
+  const userTxt = (m.logged_user || '').trim();
+  openModal(`
+    <div class="modal-head">
+      <div>
+        <h3>${ICONS.monitor} Forçar QR Code 2FA</h3>
+        <div class="sub mono" style="margin-top:3px">${esc(m.display_name || m.hostname)} (${esc(m.hostname)})${userTxt ? ' · usuário: ' + esc(userTxt) : ''}</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <div class="callout" style="margin-top:6px">
+      Abre imediatamente a tela cheia obrigatória de configuração do <strong>Google Authenticator</strong> na sessão ativa do usuário, sem precisar reiniciar nem fazer logout.
+    </div>
+
+    <form onsubmit="runForce2fa(event, ${m.id})">
+      <label class="perm-check" style="margin-top:12px">
+        <input type="checkbox" id="force2faReset">
+        <div>
+          <strong>Resetar 2FA antes (caso já esteja configurado)</strong>
+          <span>Se marcado, remove o segredo 2FA atual do usuário logado e já exibe um novo QR Code na tela.</span>
+        </div>
+      </label>
+      <div class="modal-footer">
+        <button type="button" class="ghost" onclick="closeModal()">Cancelar</button>
+        <button id="confirmForce2faBtn" type="submit" class="accent">${ICONS.monitor} Exibir QR Code agora</button>
+      </div>
+    </form>
+  `);
+}
+
+async function runForce2fa(e, machineId) {
+  e.preventDefault();
+  const resetFirst = Boolean(document.getElementById('force2faReset') && document.getElementById('force2faReset').checked);
+  const btn = document.getElementById('confirmForce2faBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api(`/api/machines/${machineId}/command`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'force_2fa_setup', payload: resetFirst ? 'reset' : '' }),
+    });
+    closeModal();
+    toast(`Comando enviado! A tela do QR Code 2FA abrirá na estação em instantes (#${res.command_id}).`, 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+    if (btn) btn.disabled = false;
+  }
+}
+
 function openReset2faModal(machineId) {
   const m = getMachine(machineId);
   if (!m) return;
@@ -2587,6 +2638,7 @@ function openActionMenu(event, id) {
   if (hasPerm('can_commands')) {
     items.push('<div class="dropdown-div"></div>');
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'apt_upgrade')">${ICONS.download} Atualizar Pacotes (apt)</button>`);
+    items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();openForce2faModal(${id})">${ICONS.monitor} Forçar QR Code 2FA</button>`);
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();openReset2faModal(${id})">${ICONS.key} Resetar 2FA (Google Auth)</button>`);
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'lock_screen')">${ICONS.lock} Bloquear Tela</button>`);
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'reboot')">${ICONS.refresh} Reiniciar Estação</button>`);

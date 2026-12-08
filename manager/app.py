@@ -822,7 +822,7 @@ class PortalUserUpdateBody(BaseModel):
     can_manage_users: Optional[bool] = None
 
 
-ALLOWED_ACTIONS = {"reboot", "shutdown", "apt_upgrade", "lock_screen", "rotate_password", "shell", "reset_2fa"}
+ALLOWED_ACTIONS = {"reboot", "shutdown", "apt_upgrade", "lock_screen", "rotate_password", "shell", "reset_2fa", "force_2fa_setup"}
 
 
 # --- Rotas publicas / saude / UI ---
@@ -1846,7 +1846,7 @@ def enqueue_command(machine_id: int, body: CommandCreateBody, request: Request, 
                 (machine_id, action, body.payload.strip(), admin),
             )
             cmd_id = cur.fetchone()["id"]
-            details = body.payload.strip()[:120] if action in ("shell", "reset_2fa") else ""
+            details = body.payload.strip()[:120] if action in ("shell", "reset_2fa", "force_2fa_setup") else ""
             add_audit(cur, admin, f"cmd:{action}", m["hostname"], client_ip(request), details)
     return {"ok": True, "command_id": cmd_id}
 

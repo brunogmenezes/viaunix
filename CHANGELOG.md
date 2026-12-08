@@ -5,6 +5,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Adicionado
+- `manager/` + `viaunix-agent` 1.2.10: novo botão **Forçar QR Code 2FA** (`force_2fa_setup`) no menu `⋯` de cada estação online, abrindo imediatamente o assistente obrigatório do Google Authenticator na sessão gráfica ativa (com opção de resetar o 2FA antes caso já esteja configurado), sem exigir logout ou reinício.
+
 ### Corrigido
 - `viaunix-auth` 1.1.1: especifica `gi.require_version("Gdk", "3.0")` e `gi.require_version("GdkPixbuf", "2.0")` antes do import em `/usr/libexec/viaunix-2fa-setup`, corrigindo conflito com `Gdk 4.0` no Debian 13 que impedia a abertura do assistente obrigatório de QR Code.
 
