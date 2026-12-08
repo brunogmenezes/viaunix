@@ -72,7 +72,7 @@ PROTECTED_DOMAINS = {
 }
 
 CURATED_SOCIAL_DOMAINS = [
-    "facebook.com", "www.facebook.com", "m.facebook.com", "fb.com", "fbcdn.net",
+    "facebook.com", "www.facebook.com", "m.facebook.com", "fb.com",
     "instagram.com", "www.instagram.com",
     "tiktok.com", "www.tiktok.com", "vm.tiktok.com",
     "twitter.com", "www.twitter.com", "x.com", "www.x.com",
@@ -84,6 +84,16 @@ CURATED_SOCIAL_DOMAINS = [
     "twitch.tv", "www.twitch.tv",
     "tumblr.com", "www.tumblr.com",
 ]
+
+# Dominios corporativos preservados dentro da categoria 'Redes Sociais'
+# (ainda podem ser bloqueados manualmente em 'Sites bloqueados extras' se desejado)
+SOCIAL_EXEMPT_DOMAINS = {
+    "whatsapp.com",
+    "whatsapp.net",
+    "wa.me",
+    "linkedin.com",
+    "licdn.com",
+}
 
 CURATED_GAMBLING_DOMAINS = [
     "bet365.com", "www.bet365.com", "bet365.bet.br",
@@ -386,6 +396,8 @@ def update_all_feeds(feeds_dir: str, only_keys: Optional[list[str]] = None) -> d
                 downloaded_any = True
                 parsed = parse_domains_text(body, max_items) if kind == "domains" else parse_ips_text(body, max_items)
                 for item in parsed:
+                    if key == "social" and _is_domain_allowed(item, SOCIAL_EXEMPT_DOMAINS):
+                        continue
                     if item not in seen:
                         seen.add(item)
                         combined_items.append(item)
@@ -487,7 +499,7 @@ def compute_policy_hash(effective: dict, feeds_meta: dict) -> str:
     if effective.get("block_malicious_ips"):
         fm = feeds_meta.get("malicious_ips", {})
         active_feeds["malicious_ips"] = f"{fm.get('sha256', '')}:{fm.get('count', 0)}"
-    payload = json.dumps({"eff": effective, "feeds": active_feeds}, sort_keys=True, separators=(",", ":"))
+    payload = json.dumps({"v": 2, "eff": effective, "feeds": active_feeds}, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
@@ -528,6 +540,8 @@ def build_agent_policy_bundle(feeds_dir: str, effective: dict) -> dict:
         if not effective.get(bool_key):
             continue
         for d in read_feed_items(feeds_dir, feed_key):
+            if feed_key == "social" and _is_domain_allowed(d, SOCIAL_EXEMPT_DOMAINS):
+                continue
             if d not in hosts_seen and not _is_domain_allowed(d, allow_set):
                 hosts_seen.add(d)
                 hosts_domains.append(d)

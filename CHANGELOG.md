@@ -5,6 +5,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Corrigido
+- `manager/security_feeds.py`: exclui automaticamente domínios corporativos do WhatsApp (`whatsapp.com`, `whatsapp.net`, `wa.me`) e LinkedIn (`linkedin.com`, `licdn.com`) do feed `Redes Sociais` (StevenBlack), impedindo que o WhatsApp Web fique offline quando **Redes Sociais** está ativo (ainda bloqueável manualmente em *Sites bloqueados extras* se desejado).
+
 ### Melhorado
 - `viaunix-agent` 1.3.1: `apt_upgrade` detecta automaticamente estado interrompido/pendente do `dpkg` (`/var/lib/dpkg/updates` ou `dpkg --audit`), executa `dpkg --configure -a --force-confnew && apt-get install -f -y` e segue automaticamente para `apt-get update && apt-get full-upgrade -y`.
 - `manager/static/index.html`: corrige o estilo dos botões `radio` dentro do modal de atualização em lote (que herdavam `width: 100%`), renomeia o modal para **Atualizar Estações** e melhora o layout com cartões de resumo em 4 colunas, destaque da opção selecionada e prévia das estações elegíveis.
