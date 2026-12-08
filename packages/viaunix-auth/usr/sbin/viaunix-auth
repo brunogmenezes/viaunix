@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""ViaUnix PAM authentication helper (API Jupiter).
+"""ViaUnix PAM authentication helper (API Jupiter + Google Authenticator 2FA).
 
 Chamado pelo pam_exec.so (com expose_authtok) apos pam_unix:
-- Contas locais (root, UID < 1000, ou com senha local) continuam funcionando pelo pam_unix.
+- Contas locais (root, adm-*, UID < 1000, ou com senha local) continuam pelo pam_unix.
 - Usuarios da API sao validados em POST API_URL com {"usuario", "senha"}.
-- No primeiro login valido, cria o usuario Linux local (sem sudo, senha local travada).
-- Mantem cache offline seguro (scrypt) com revogacao imediata se a API recusar online.
+- No primeiro login valido, cria o usuario Linux local (sem sudo, senha local travada)
+  e registra como usuario gerenciado pela API (exigindo setup obrigatorio de 2FA).
+- Quando a API falha (erro de rede/timeout), permite autenticar diretamente com o
+  codigo de 6 digitos do Google Authenticator no campo de senha (ou cache offline).
 
-Teste manual como root:
+Comandos administrativos (como root):
     viaunix-auth --test <usuario>
+    viaunix-auth --reset-2fa <usuario>
+    viaunix-auth --status-2fa [usuario]
 """
 
 import getpass
@@ -18,7 +22,6 @@ import hmac
 import json
 import os
 import pwd
-import re
 import ssl
 import subprocess
 import sys
@@ -27,20 +30,11 @@ import time
 import urllib.error
 import urllib.request
 
-CONF_PATH = "/etc/viaunix/auth.conf"
-CACHE_DIR = "/var/lib/viaunix-auth"
-CACHE_PATH = os.path.join(CACHE_DIR, "cache.json")
-USER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
+sys.path.insert(0, "/usr/lib/viaunix-auth")
+import totp  # noqa: E402
 
-DEFAULTS = {
-    "API_URL": "https://api.jupiter.com.br/action/Usuario/logar",
-    "TIMEOUT": "10",
-    "AUTO_CREATE_USER": "true",
-    "USER_GROUPS": "users,audio,video,plugdev,netdev",
-    "ALLOW_OFFLINE_CACHE": "true",
-    "VERIFY_TLS": "true",
-    "LOCAL_ONLY_USERS": "root",
-}
+CACHE_DIR = totp.STATE_DIR
+CACHE_PATH = totp.CACHE_PATH
 
 
 def log(priority: int, msg: str) -> None:
@@ -48,47 +42,13 @@ def log(priority: int, msg: str) -> None:
     syslog.syslog(priority, msg)
 
 
-def load_config() -> dict:
-    cfg = dict(DEFAULTS)
-    if not os.path.isfile(CONF_PATH):
-        return cfg
-    try:
-        with open(CONF_PATH, "r", encoding="utf-8") as f:
-            for raw in f:
-                line = raw.strip()
-                if not line or line.startswith("#") or "=" not in line:
-                    continue
-                k, v = line.split("=", 1)
-                cfg[k.strip()] = v.strip().strip('"').strip("'")
-    except OSError as exc:
-        log(syslog.LOG_WARNING, f"erro lendo {CONF_PATH}: {exc}")
-    return cfg
-
-
-def as_bool(val: str) -> bool:
-    return val.strip().lower() in ("1", "true", "yes", "on", "sim")
-
-
 def load_cache() -> dict:
-    if not os.path.isfile(CACHE_PATH):
-        return {}
-    try:
-        with open(CACHE_PATH, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    return totp.load_json_file(CACHE_PATH)
 
 
 def save_cache(data: dict) -> None:
     try:
-        os.makedirs(CACHE_DIR, mode=0o700, exist_ok=True)
-        os.chmod(CACHE_DIR, 0o700)
-        tmp = f"{CACHE_PATH}.tmp.{os.getpid()}"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f)
-        os.replace(tmp, CACHE_PATH)
+        totp._atomic_write(CACHE_PATH, json.dumps(data), mode=0o600, dir_mode=0o700)
     except OSError as exc:
         log(syslog.LOG_WARNING, f"erro salvando cache offline: {exc}")
 
@@ -179,11 +139,11 @@ def authenticate_api(cfg: dict, user: str, password: str) -> str:
         headers={
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "ViaUnix-Auth/1.0",
+            "User-Agent": "ViaUnix-Auth/1.1",
         },
     )
     ctx = ssl.create_default_context()
-    if not as_bool(cfg.get("VERIFY_TLS", "true")):
+    if not totp.as_bool(cfg.get("VERIFY_TLS", "true")):
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
 
@@ -226,13 +186,55 @@ def trigger_vpn_connect(user: str, password: str) -> None:
         log(syslog.LOG_WARNING, f"aviso ao iniciar VPN para '{user}': {exc}")
 
 
+def cmd_reset_2fa(user: str) -> int:
+    user = user.strip()
+    if not totp.valid_username(user):
+        print(f"ERRO: usuario invalido: '{user}'", file=sys.stderr)
+        return 1
+    existed = totp.reset_user_2fa(user)
+    if existed:
+        log(syslog.LOG_NOTICE, f"2FA Google Authenticator resetado para '{user}' (proximo login exigira novo QR Code)")
+        print(f"OK: 2FA resetado para '{user}'. No proximo login sera obrigatorio configurar novo QR Code.")
+    else:
+        log(syslog.LOG_INFO, f"solicitado reset de 2FA para '{user}' (ainda nao havia 2FA configurado)")
+        print(f"OK: '{user}' nao possuía 2FA configurado (proximo login ja exigira QR Code).")
+    return 0
+
+
+def cmd_status_2fa(cfg: dict, target_user: str = "") -> int:
+    if target_user:
+        u = target_user.strip()
+        managed = totp.is_api_managed_user(cfg, u)
+        configured = totp.has_totp_configured(u)
+        print(f"{u}: gerenciado_api={'sim' if managed else 'nao'} | 2fa={'configurado' if configured else 'pendente'}")
+        return 0
+    users = set(totp.load_json_file(totp.API_USERS_PATH).keys()) | set(load_cache().keys())
+    if os.path.isdir(totp.TOTP_DIR):
+        for fn in os.listdir(totp.TOTP_DIR):
+            if totp.valid_username(fn):
+                users.add(fn)
+    if not users:
+        print("Nenhum usuario API registrado nesta estacao.")
+        return 0
+    for u in sorted(users):
+        configured = totp.has_totp_configured(u)
+        print(f"{u}: {'configurado' if configured else 'pendente (obrigatorio no proximo login)'}")
+    return 0
+
+
 def main() -> int:
+    cfg = totp.load_config()
+
+    if len(sys.argv) >= 3 and sys.argv[1] == "--reset-2fa":
+        return cmd_reset_2fa(sys.argv[2])
+    if len(sys.argv) >= 2 and sys.argv[1] == "--status-2fa":
+        return cmd_status_2fa(cfg, sys.argv[2] if len(sys.argv) >= 3 else "")
+
     test_mode = len(sys.argv) >= 3 and sys.argv[1] == "--test"
-    cfg = load_config()
 
     if test_mode:
         user = sys.argv[2].strip()
-        password = getpass.getpass(f"Senha para {user}: ")
+        password = getpass.getpass(f"Senha (ou codigo 2FA se offline) para {user}: ")
     else:
         user = os.environ.get("PAM_USER", "").strip()
         raw = sys.stdin.buffer.read()
@@ -244,12 +246,12 @@ def main() -> int:
     if not password:
         log(syslog.LOG_WARNING, f"senha vazia recebida do PAM para '{user}'")
         return 1
-    if not USER_RE.fullmatch(user):
+    if not totp.valid_username(user):
         log(syslog.LOG_WARNING, f"nome de usuario fora do padrao aceito: '{user}'")
         return 1
 
     local_only = {u.strip() for u in cfg.get("LOCAL_ONLY_USERS", "root").split(",") if u.strip()}
-    if user in local_only:
+    if user in local_only or user.startswith("adm-"):
         return 1
 
     # Contas de sistema (UID < 1000) nunca consultam a API
@@ -260,22 +262,25 @@ def main() -> int:
     except KeyError:
         pw = None
 
+    service = os.environ.get("PAM_SERVICE", "")
     result = authenticate_api(cfg, user, password)
 
     if result == "ok":
         if pw is None:
-            if not as_bool(cfg.get("AUTO_CREATE_USER", "true")):
+            if not totp.as_bool(cfg.get("AUTO_CREATE_USER", "true")):
                 log(syslog.LOG_WARNING, f"'{user}' aprovado na API mas AUTO_CREATE_USER=false")
                 return 1
             if not test_mode and not ensure_local_user(user, cfg.get("USER_GROUPS", "")):
                 return 1
-        if as_bool(cfg.get("ALLOW_OFFLINE_CACHE", "true")) and not test_mode:
-            update_cache(user, password)
         if not test_mode:
+            totp.mark_api_user(user)
+            if totp.as_bool(cfg.get("ALLOW_OFFLINE_CACHE", "true")):
+                update_cache(user, password)
             trigger_vpn_connect(user, password)
-        log(syslog.LOG_INFO, f"autenticacao aprovada via API para '{user}'")
+        log(syslog.LOG_INFO, f"autenticacao aprovada via API para '{user}' (service={service or 'cli'})")
         if test_mode:
-            print("OK: API aprovou o usuario (accessToken recebido).")
+            st = "configurado" if totp.has_totp_configured(user) else "PENDENTE (exigira QR Code)"
+            print(f"OK: API aprovou o usuario (accessToken recebido). 2FA: {st}.")
         return 0
 
     if result == "denied":
@@ -286,8 +291,19 @@ def main() -> int:
             print("NEGADO: credenciais recusadas pela API.")
         return 1
 
-    # Erro de rede/timeout: tenta cache offline apenas se usuario ja existe localmente
-    if pw is not None and as_bool(cfg.get("ALLOW_OFFLINE_CACHE", "true")):
+    # Falha na comunicacao com a API (sem rede/timeout/HTTP 5xx):
+    # 1. Permite autenticar diretamente com codigo de 6 digitos do Google Authenticator
+    if pw is not None and totp.as_bool(cfg.get("TWOFA_OFFLINE_DIRECT", "true")):
+        if totp.verify_totp_file(user, password):
+            if not test_mode:
+                totp.mark_totp_passed(user, service)
+            log(syslog.LOG_INFO, f"autenticacao aprovada offline via Google Authenticator (API indisponivel) para '{user}'")
+            if test_mode:
+                print("OK (OFFLINE 2FA): validado diretamente pelo codigo do Google Authenticator.")
+            return 0
+
+    # 2. Fallback para cache offline da senha (ex.: desbloqueio de tela Super+L ou 1o fator + 2o fator no login)
+    if pw is not None and totp.as_bool(cfg.get("ALLOW_OFFLINE_CACHE", "true")):
         if check_cache(user, password):
             if not test_mode:
                 trigger_vpn_connect(user, password)
@@ -297,7 +313,7 @@ def main() -> int:
             return 0
 
     if test_mode:
-        print("ERRO: API indisponivel e sem cache offline valido.")
+        print("ERRO: API indisponivel e codigo 2FA / cache offline invalido.")
     return 1
 
 

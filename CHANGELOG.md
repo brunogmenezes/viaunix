@@ -5,11 +5,19 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.14] - 2026-12-08
+
 ### Corrigido
 - `manager/app.py`: reconcilia automaticamente comandos `apt_upgrade` presos em `running` quando o agente reinicia durante uma auto-atualização e a estação já reporta a versão atual (ou após timeout de 20 min); exibe o selo `Falha APT` apenas se a estação continuar desatualizada.
 - `viaunix-agent` 1.2.8: `postinst` agenda o restart do serviço via `systemd-run --on-active=5s` quando o agente já está em execução, garantindo que o retorno `"done"` e o log completo do `apt_upgrade` sejam enviados ao Manager antes da reinicialização do processo.
 
 ### Adicionado
+- `viaunix-auth` 1.1.0 + `viaunix-agent` 1.2.9 + `manager/`: autenticação em dois fatores (2FA) obrigatória com **Google Authenticator (TOTP)**:
+  - **Configuração obrigatória no 1º login:** assistente fullscreen bloqueante (`/usr/libexec/viaunix-2fa-setup` via autostart GNOME) exibe QR Code + chave manual e exige validação de código de 6 dígitos para liberar o desktop (fechar/cancelar sem concluir encerra a sessão imediatamente).
+  - **Isolamento seguro:** segredos armazenados em `/var/lib/viaunix-auth/totp/<usuario>` (`0600 root:root`), gerenciados por `viaunix-2fa.service` (`/run/viaunix-2fa/control.sock` autenticado via `SO_PEERCRED` do kernel), impedindo adulteração ou remoção pelo usuário comum.
+  - **PAM (`viaunix-2fa` + `pam_google_authenticator.so`):** exige o código de 6 dígitos no login inicial (GDM/SSH/TTY), dispensa no desbloqueio de tela (`Super+L`, quando a sessão gráfica já está ativa) e isenta contas locais administrativas (`root`, `adm-*`).
+  - **Contingência offline (falha na API):** quando há erro de comunicação/timeout com a API Júpiter, permite autenticar digitando apenas o código de 6 dígitos do Google Authenticator diretamente no campo de senha (com proteção contra reuso `DISALLOW_REUSE` e bypass único do 2º prompt PAM).
+  - **Reset de 2FA auditado:** novo comando `reset_2fa` no Manager (menu `⋯` → **Resetar 2FA (Google Auth)**), no `viaunix-agent` 1.2.9 e CLI local (`viaunix-auth --reset-2fa <usuario>` / `--status-2fa`).
 - `manager/`: organização de estações por **Grupos** (`machine_groups`, coluna `machines.group_id` com `ON DELETE RESTRICT`, endpoints `GET/POST/PATCH/DELETE /api/groups`, campo `group_id` em `PATCH /api/machines/{id}` e coluna `grupo` no CSV):
   - Nova aba **Grupos** para criar, editar (nome, descrição e cor) e excluir grupos com auditoria (`group_create`/`group_update`/`group_delete`).
   - Bloqueio rigoroso contra exclusão de grupos com estações associadas (validação na API retornando HTTP `409`, restrição `ON DELETE RESTRICT` no PostgreSQL e botão protegido na interface).

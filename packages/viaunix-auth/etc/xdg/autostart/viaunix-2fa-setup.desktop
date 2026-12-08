@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ViaUnix 2FA Setup
+Comment=Configuracao obrigatoria do Google Authenticator no primeiro login
+Exec=/usr/libexec/viaunix-2fa-setup
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Phase=Application
+OnlyShowIn=GNOME;

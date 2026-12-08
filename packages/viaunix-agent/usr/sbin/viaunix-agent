@@ -675,6 +675,18 @@ def run_command(cfg: dict, token: str, cmd: dict) -> None:
             post_json(result_url, {"status": "failed", "output": res.stdout}, hdr)
         return
 
+    if action == "reset_2fa":
+        target_user = payload.strip()
+        if not target_user or not re.fullmatch(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$", target_user):
+            post_json(result_url, {"status": "failed", "output": "Usuario invalido para reset de 2FA."}, hdr)
+            return
+        res = subprocess.run(
+            ["/usr/sbin/viaunix-auth", "--reset-2fa", target_user],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=15, env=env,
+        )
+        post_json(result_url, {"status": "done" if res.returncode == 0 else "failed", "output": (res.stdout or "").strip()}, hdr)
+        return
+
     if action == "shell":
         try:
             res = subprocess.run(["/bin/sh", "-c", payload], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120, env=env)

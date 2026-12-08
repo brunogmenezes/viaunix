@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Daemon privilegiado (root) do ViaUnix 2FA.
+
+Escuta em /run/viaunix-2fa/control.sock e identifica o usuario solicitante
+exclusivamente via SO_PEERCRED do kernel Linux (impossivel forjar UID).
+Garante que segredos TOTP fiquem isolados em /var/lib/viaunix-auth/totp/ (0600 root:root).
+"""
+
+import base64
+import json
+import os
+import pwd
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import syslog
+import time
+
+sys.path.insert(0, "/usr/lib/viaunix-auth")
+import totp  # noqa: E402
+
+SOCK_DIR = "/run/viaunix-2fa"
+SOCK_PATH = os.path.join(SOCK_DIR, "control.sock")
+SO_PEERCRED = 17  # Linux ABI
+
+# Segredos pendentes em memoria durante o wizard: user -> {"secret": str, "created_at": float}
+PENDING: dict[str, dict] = {}
+PENDING_TTL = 1800  # 30 minutos
+
+
+def log(priority: int, msg: str) -> None:
+    syslog.openlog("viaunix-2fa", syslog.LOG_PID, syslog.LOG_AUTH)
+    syslog.syslog(priority, msg)
+
+
+def get_peer_uid(conn: socket.socket) -> int:
+    creds = conn.getsockopt(socket.SOL_SOCKET, SO_PEERCRED, struct.calcsize("3i"))
+    _pid, uid, _gid = struct.unpack("3i", creds)
+    return uid
+
+
+def format_secret_groups(secret: str) -> str:
+    return " ".join(secret[i:i + 4] for i in range(0, len(secret), 4))
+
+
+def terminate_user_sessions(user: str) -> None:
+    try:
+        subprocess.run(
+            ["/usr/bin/loginctl", "terminate-user", user],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+    except Exception:
+        pass
+
+
+def handle_request(uid: int, req: dict) -> dict:
+    try:
+        pw = pwd.getpwuid(uid)
+        user = pw.pw_name
+    except KeyError:
+        return {"ok": False, "error": "Usuario desconhecido."}
+
+    cfg = totp.load_config()
+    require_2fa = totp.as_bool(cfg.get("REQUIRE_2FA", "true"))
+    managed = totp.is_api_managed_user(cfg, user)
+    configured = totp.has_totp_configured(user)
+    required = bool(require_2fa and managed)
+    cmd = str(req.get("cmd", "")).strip()
+
+    if cmd == "status":
+        return {
+            "ok": True,
+            "user": user,
+            "hostname": socket.gethostname(),
+            "required": required,
+            "configured": configured,
+        }
+
+    if not required:
+        return {"ok": False, "error": "2FA nao aplicavel para esta conta."}
+
+    if cmd == "logout_aborted":
+        if not configured:
+            log(syslog.LOG_NOTICE, f"sessao encerrada: '{user}' fechou a configuracao obrigatoria de 2FA sem concluir")
+            terminate_user_sessions(user)
+        return {"ok": True}
+
+    if configured:
+        return {"ok": False, "already_configured": True, "error": "2FA ja esta configurado para este usuario. Solicite reset ao suporte TI se necessario."}
+
+    if cmd == "begin":
+        now = time.time()
+        entry = PENDING.get(user)
+        if not entry or (now - entry["created_at"]) > PENDING_TTL:
+            secret = totp.generate_secret()
+            PENDING[user] = {"secret": secret, "created_at": now}
+        else:
+            secret = entry["secret"]
+
+        issuer = cfg.get("TWOFA_ISSUER", "ViaUnix").strip() or "ViaUnix"
+        uri = totp.build_otpauth_uri(user, secret, issuer=issuer)
+        png = totp.render_qr_png(uri)
+        return {
+            "ok": True,
+            "user": user,
+            "hostname": socket.gethostname(),
+            "issuer": f"{issuer} ({socket.gethostname()})",
+            "secret": secret,
+            "secret_grouped": format_secret_groups(secret),
+            "otpauth_uri": uri,
+            "qr_png_b64": base64.b64encode(png).decode("ascii") if png else "",
+        }
+
+    if cmd == "verify":
+        code = str(req.get("code", "")).strip()
+        entry = PENDING.get(user)
+        if not entry:
+            return {"ok": False, "error": "Sessao de configuracao expirada. Reabra o QR Code."}
+        step = totp.verify_totp_secret(entry["secret"], code, window=3)
+        if step is None:
+            log(syslog.LOG_WARNING, f"codigo 2FA invalido durante setup inicial para '{user}'")
+            return {"ok": False, "error": "Codigo invalido. Verifique se o horario do celular esta automatico e tente o codigo atual."}
+        totp.write_totp_file(user, entry["secret"], used_step=step)
+        PENDING.pop(user, None)
+        log(syslog.LOG_INFO, f"2FA Google Authenticator configurado e ativado com sucesso para '{user}'")
+        return {"ok": True, "user": user}
+
+    return {"ok": False, "error": "Comando desconhecido."}
+
+
+def serve() -> int:
+    os.makedirs(SOCK_DIR, mode=0o755, exist_ok=True)
+    os.chmod(SOCK_DIR, 0o755)
+    os.makedirs(totp.TOTP_DIR, mode=0o700, exist_ok=True)
+    os.chmod(totp.TOTP_DIR, 0o700)
+
+    if os.path.exists(SOCK_PATH):
+        os.unlink(SOCK_PATH)
+
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(SOCK_PATH)
+    os.chmod(SOCK_PATH, 0o666)
+    srv.listen(16)
+    srv.settimeout(2.0)
+
+    running = True
+
+    def _stop(_sig, _frame):
+        nonlocal running
+        running = False
+
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+    log(syslog.LOG_INFO, f"viaunix-2fa-daemon iniciado em {SOCK_PATH}")
+
+    try:
+        while running:
+            try:
+                conn, _ = srv.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            with conn:
+                conn.settimeout(5.0)
+                try:
+                    uid = get_peer_uid(conn)
+                    raw = b""
+                    while len(raw) < 16384:
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            break
+                        raw += chunk
+                        if b"\n" in raw:
+                            break
+                    req = json.loads(raw.decode("utf-8", errors="replace").strip() or "{}")
+                    if not isinstance(req, dict):
+                        resp = {"ok": False, "error": "Requisicao invalida."}
+                    else:
+                        resp = handle_request(uid, req)
+                except Exception as exc:
+                    log(syslog.LOG_ERR, f"erro atendendo cliente 2FA: {exc}")
+                    resp = {"ok": False, "error": "Erro interno no servico 2FA."}
+                try:
+                    conn.sendall((json.dumps(resp) + "\n").encode("utf-8"))
+                except OSError:
+                    pass
+    finally:
+        srv.close()
+        try:
+            os.unlink(SOCK_PATH)
+        except OSError:
+            pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(serve())

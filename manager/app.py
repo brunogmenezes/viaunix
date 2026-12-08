@@ -822,7 +822,7 @@ class PortalUserUpdateBody(BaseModel):
     can_manage_users: Optional[bool] = None
 
 
-ALLOWED_ACTIONS = {"reboot", "shutdown", "apt_upgrade", "lock_screen", "rotate_password", "shell"}
+ALLOWED_ACTIONS = {"reboot", "shutdown", "apt_upgrade", "lock_screen", "rotate_password", "shell", "reset_2fa"}
 
 
 # --- Rotas publicas / saude / UI ---
@@ -1818,6 +1818,11 @@ def enqueue_command(machine_id: int, body: CommandCreateBody, request: Request, 
     elif action == "rotate_password":
         if not user["perms"].get("can_vault"):
             raise HTTPException(status_code=403, detail="Sem permissao para rotacionar senhas")
+    elif action == "reset_2fa":
+        if not user["perms"].get("can_commands"):
+            raise HTTPException(status_code=403, detail="Sem permissao para resetar 2FA na estacao")
+        if not re.fullmatch(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$", body.payload.strip()):
+            raise HTTPException(status_code=400, detail="Informe um nome de usuario valido para resetar o 2FA.")
     else:
         if not user["perms"].get("can_commands"):
             raise HTTPException(status_code=403, detail="Sem permissao para acoes remotas na estacao")
@@ -1841,7 +1846,7 @@ def enqueue_command(machine_id: int, body: CommandCreateBody, request: Request, 
                 (machine_id, action, body.payload.strip(), admin),
             )
             cmd_id = cur.fetchone()["id"]
-            details = body.payload.strip()[:120] if action == "shell" else ""
+            details = body.payload.strip()[:120] if action in ("shell", "reset_2fa") else ""
             add_audit(cur, admin, f"cmd:{action}", m["hostname"], client_ip(request), details)
     return {"ok": True, "command_id": cmd_id}
 

@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Helper PAM (Auth-Type: Additional) que decide se o 2o fator Google Authenticator deve ser pulado.
+
+Usado no PAM com:
+    [success=1 default=ignore] pam_exec.so quiet seteuid /usr/sbin/viaunix-2fa-skip
+    required                   pam_google_authenticator.so secret=/var/lib/viaunix-auth/totp/${USER} user=root nullok echo_verification_code
+
+Retorna:
+    0 -> PULA o prompt do pam_google_authenticator.so
+    1 -> EXIGE o codigo de 6 digitos no pam_google_authenticator.so
+"""
+
+import os
+import pwd
+import sys
+
+sys.path.insert(0, "/usr/lib/viaunix-auth")
+import totp  # noqa: E402
+
+NON_LOGIN_SERVICES = {
+    "sudo",
+    "sudo-i",
+    "su",
+    "polkit-1",
+    "pkexec",
+    "cron",
+    "chfn",
+    "chsh",
+    "cups",
+    "ppp",
+}
+
+UNLOCK_SERVICES = {
+    "gdm-password",
+    "gnome-screensaver",
+    "gdm-smartcard-sssd-or-password",
+}
+
+
+def main() -> int:
+    cfg = totp.load_config()
+    if not totp.as_bool(cfg.get("REQUIRE_2FA", "true")):
+        return 0
+
+    user = os.environ.get("PAM_USER", "").strip()
+    service = os.environ.get("PAM_SERVICE", "").strip()
+
+    if not totp.valid_username(user):
+        return 0
+
+    # Contas locais / suporte TI (root, adm-*, UID < 1000) nunca passam por 2FA
+    local_only = {u.strip() for u in cfg.get("LOCAL_ONLY_USERS", "root").split(",") if u.strip()}
+    if user in local_only or user.startswith("adm-"):
+        return 0
+    try:
+        if pwd.getpwnam(user).pw_uid < 1000:
+            return 0
+    except KeyError:
+        return 0
+
+    if service in NON_LOGIN_SERVICES:
+        return 0
+
+    # 1o login antes de configurar o QR Code (assistente obrigatorio travara a sessao ate concluir)
+    if not totp.has_totp_configured(user):
+        return 0
+
+    # Ja autenticou offline diretamente com o codigo TOTP de 6 digitos no 1o fator
+    if totp.consume_totp_passed(user, service):
+        return 0
+
+    # Desbloqueio de tela (Super+L): usuario ja possui sessao grafica ativa
+    if totp.as_bool(cfg.get("TWOFA_SKIP_UNLOCK", "true")) and service in UNLOCK_SERVICES:
+        if totp.has_active_graphical_session(user):
+            return 0
+
+    # Login inicial com 2FA configurado -> exige pam_google_authenticator.so
+    return 1
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception:
+        # Em caso de erro inesperado no helper, nao pula por seguranca (mas nullok protege contas sem arquivo)
+        sys.exit(1)

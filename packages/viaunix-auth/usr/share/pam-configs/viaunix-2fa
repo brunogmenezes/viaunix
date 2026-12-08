@@ -1,0 +1,12 @@
+Name: ViaUnix 2FA (Google Authenticator)
+Default: yes
+Priority: 128
+Auth-Type: Additional
+Auth:
+	[success=1 default=ignore]	pam_exec.so quiet seteuid /usr/sbin/viaunix-2fa-skip
+	required			pam_google_authenticator.so secret=/var/lib/viaunix-auth/totp/${USER} user=root nullok echo_verification_code
+	optional			pam_permit.so
+Auth-Initial:
+	[success=1 default=ignore]	pam_exec.so quiet seteuid /usr/sbin/viaunix-2fa-skip
+	required			pam_google_authenticator.so secret=/var/lib/viaunix-auth/totp/${USER} user=root nullok echo_verification_code
+	optional			pam_permit.so

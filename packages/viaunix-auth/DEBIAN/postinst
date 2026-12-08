@@ -2,11 +2,13 @@
 set -e
 if [ "$1" = configure ]; then
     chmod 600 /etc/viaunix/auth.conf 2>/dev/null || true
-    mkdir -p /var/lib/viaunix-auth
-    chmod 700 /var/lib/viaunix-auth
+    mkdir -p /var/lib/viaunix-auth/totp
+    chmod 700 /var/lib/viaunix-auth /var/lib/viaunix-auth/totp
+    mkdir -p /run/viaunix-auth
+    chmod 700 /run/viaunix-auth
 
     if command -v pam-auth-update >/dev/null 2>&1; then
-        DEBIAN_FRONTEND=noninteractive pam-auth-update --package --enable viaunix-auth || true
+        DEBIAN_FRONTEND=noninteractive pam-auth-update --package --enable viaunix-auth viaunix-2fa || true
     fi
     # Permite 1o login de usuario ainda inexistente no /etc/passwd sem liberar root no GDM
     if [ -f /etc/pam.d/gdm-password ]; then
@@ -14,6 +16,13 @@ if [ "$1" = configure ]; then
     fi
     if command -v dconf >/dev/null 2>&1; then
         dconf update || true
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl enable viaunix-2fa.service >/dev/null 2>&1 || true
+        if [ -d /run/systemd/system ] && ! grep -qw "boot=live" /proc/cmdline 2>/dev/null; then
+            systemctl daemon-reload || true
+            systemctl restart viaunix-2fa.service || true
+        fi
     fi
 fi
 exit 0

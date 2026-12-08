@@ -14,8 +14,23 @@ O pacote `viaunix-auth` integra o login do ViaUnix (GDM/GNOME, tela de bloqueio,
    - Salva um hash `scrypt` com sal em `/var/lib/viaunix-auth/cache.json` (`0600 root:root`) para permitir login offline.
 4. Se a API recusar (HTTP 4xx):
    - Apaga o cache offline daquele usuário (revogação imediata) e nega o login.
-5. Se a máquina estiver **offline** (erro de rede/timeout):
-   - Valida contra o cache `scrypt` local (se `ALLOW_OFFLINE_CACHE=true`).
+5. Se a máquina estiver **offline** (falha de comunicação com a API / sem rede):
+   - Permite autenticar digitando **somente o código de 6 dígitos do Google Authenticator** diretamente no campo de senha (`TWOFA_OFFLINE_DIRECT=true`), pulando automaticamente o segundo prompt PAM na mesma tentativa.
+   - Mantém também o cache `scrypt` local (`ALLOW_OFFLINE_CACHE=true`) para desbloqueio de tela (`Super+L`) offline.
+
+## Autenticação em 2 Fatores (Google Authenticator — Obrigatória)
+A partir do `viaunix-auth` 1.1.0, todo colaborador autenticado via API possui 2FA obrigatório via TOTP (Google Authenticator):
+
+1. **Primeiro login (obrigatório):** ao abrir a sessão gráfica sem 2FA configurado, o assistente fullscreen `/usr/libexec/viaunix-2fa-setup` bloqueia o desktop exibindo o **QR Code** e a chave manual. O usuário precisa escanear no Google Authenticator e validar um código de 6 dígitos para liberar o acesso; cancelar ou fechar sem concluir encerra a sessão imediatamente.
+2. **Isolamento de segurança:** os segredos ficam em `/var/lib/viaunix-auth/totp/<usuario>` (`0600 root:root`), gerenciados pelo daemon `viaunix-2fa.service` via socket Unix autenticado por `SO_PEERCRED` do kernel — o usuário comum não pode ler, alterar nem remover o próprio 2FA.
+3. **Logins iniciais seguintes:** após a senha da API, o PAM (`pam_google_authenticator.so`) solicita o código de 6 dígitos no GDM/SSH/TTY.
+4. **Desbloqueio de tela (`Super+L`):** quando `TWOFA_SKIP_UNLOCK=true`, desbloquear uma sessão gráfica já aberta pede apenas a senha (sem repetir o 2FA).
+5. **Contas administrativas locais (`root`, `adm-*`):** continuam autenticando apenas via `pam_unix`, sem 2FA, garantindo acesso de emergência para o suporte TI.
+6. **Reset de 2FA (troca/perda de celular):** pelo menu `⋯` → **Resetar 2FA (Google Auth)** no ViaUnix Manager (auditado) ou via terminal:
+   ```sh
+   sudo /usr/sbin/viaunix-auth --reset-2fa nome_usuario
+   sudo /usr/sbin/viaunix-auth --status-2fa
+   ```
 
 ## Tela de login (GDM)
 O pacote configura `disable-user-list=true` no GDM (`/etc/dconf/db/gdm.d/10-viaunix-auth`), exibindo direto os campos de **Usuário** e **Senha**, para qualquer colaborador digitar seu login sem precisar clicar em "Não está na lista?".
@@ -26,18 +41,26 @@ Arquivo: `/etc/viaunix/auth.conf` (permissão `600`, somente `root`).
 - `TIMEOUT` – tempo limite em segundos (padrão: `10`).
 - `AUTO_CREATE_USER` – cria usuário local no 1º acesso (padrão: `true`).
 - `USER_GROUPS` – grupos extras do usuário criado (`sudo` é sempre ignorado).
-- `ALLOW_OFFLINE_CACHE` – permite login sem rede usando hash da última senha válida (padrão: `true`).
+- `ALLOW_OFFLINE_CACHE` – permite desbloqueio/login sem rede usando hash da última senha válida (padrão: `true`).
 - `VERIFY_TLS` – valida certificado HTTPS (padrão: `true`).
-- `LOCAL_ONLY_USERS` – usuários que nunca consultam a API (padrão: `root`).
+- `LOCAL_ONLY_USERS` – usuários que nunca consultam a API nem exigem 2FA (padrão: `root`; contas `adm-*` também são isentas).
+- `REQUIRE_2FA` – ativa a exigência obrigatória de 2FA Google Authenticator (padrão: `true`).
+- `TWOFA_ISSUER` – nome exibido no Google Authenticator (padrão: `ViaUnix`).
+- `TWOFA_SKIP_UNLOCK` – dispensa o 2º fator ao desbloquear a tela `Super+L`, exigindo no login inicial (padrão: `true`).
+- `TWOFA_OFFLINE_DIRECT` – permite autenticar offline digitando apenas o código de 6 dígitos no campo de senha quando a API estiver inacessível (padrão: `true`).
 
 ## Como testar e depurar
 ```sh
-# Testar comunicação com a API sem alterar usuários locais
+# Testar comunicação com a API (ou código 2FA offline) sem alterar usuários locais
 sudo /usr/sbin/viaunix-auth --test nome_usuario
 
-# Ver logs de autenticação (nunca registra senha nem token)
-journalctl -t viaunix-auth -n 30
+# Ver status do 2FA na estação / resetar 2FA de um usuário
+sudo /usr/sbin/viaunix-auth --status-2fa
+sudo /usr/sbin/viaunix-auth --reset-2fa nome_usuario
 
-# Conferir se o perfil PAM está ativo em /etc/pam.d/common-auth
-grep viaunix-auth /etc/pam.d/common-auth
+# Ver logs de autenticação e 2FA (nunca registra senha nem segredo)
+journalctl -t viaunix-auth -t viaunix-2fa -n 30
+
+# Conferir se os perfis PAM estão ativos em /etc/pam.d/common-auth
+grep -E "viaunix|google_authenticator" /etc/pam.d/common-auth
 ```

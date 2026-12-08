@@ -2509,6 +2509,54 @@ async function saveAutoUpdateSettings(e) {
   }
 }
 
+function openReset2faModal(machineId) {
+  const m = getMachine(machineId);
+  if (!m) return;
+  const defaultUser = (m.logged_user || '').split(',')[0].trim();
+  openModal(`
+    <div class="modal-head">
+      <div>
+        <h3>${ICONS.key} Resetar 2FA (Google Authenticator)</h3>
+        <div class="sub mono" style="margin-top:3px">${esc(m.display_name || m.hostname)} (${esc(m.hostname)})</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <div class="callout warn" style="margin-top:6px">
+      O segredo atual do Google Authenticator do usuário informado será removido desta estação. No próximo login, o colaborador será obrigado a escanear um novo QR Code.
+    </div>
+
+    <form onsubmit="runReset2fa(event, ${m.id})">
+      <label for="reset2faUser">Usuário da estação (login API)</label>
+      <input id="reset2faUser" class="mono" maxlength="64" value="${esc(defaultUser)}" placeholder="Ex: riciere" required autofocus>
+      <div class="modal-footer">
+        <button type="button" class="ghost" onclick="closeModal()">Cancelar</button>
+        <button id="confirmReset2faBtn" type="submit" class="accent">${ICONS.key} Resetar 2FA</button>
+      </div>
+    </form>
+  `);
+}
+
+async function runReset2fa(e, machineId) {
+  e.preventDefault();
+  const userInp = document.getElementById('reset2faUser');
+  const targetUser = (userInp ? userInp.value : '').trim();
+  if (!targetUser) return;
+  const btn = document.getElementById('confirmReset2faBtn');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api(`/api/machines/${machineId}/command`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'reset_2fa', payload: targetUser }),
+    });
+    closeModal();
+    toast(`Reset de 2FA enviado para "${targetUser}" (comando #${res.command_id}).`, 'ok');
+  } catch (err) {
+    toast(err.message, 'err');
+    if (btn) btn.disabled = false;
+  }
+}
+
 /* --- Menu flutuante de ações por estação --- */
 function closeActionMenu() {
   openMenuMachineId = null;
@@ -2539,6 +2587,7 @@ function openActionMenu(event, id) {
   if (hasPerm('can_commands')) {
     items.push('<div class="dropdown-div"></div>');
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'apt_upgrade')">${ICONS.download} Atualizar Pacotes (apt)</button>`);
+    items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();openReset2faModal(${id})">${ICONS.key} Resetar 2FA (Google Auth)</button>`);
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'lock_screen')">${ICONS.lock} Bloquear Tela</button>`);
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'reboot')">${ICONS.refresh} Reiniciar Estação</button>`);
     items.push(`<button class="dropdown-item" ${dis} onclick="closeActionMenu();askCmd(${id},'shutdown')">${ICONS.power} Desligar Estação</button>`);
