@@ -69,12 +69,20 @@ def main() -> int:
     if totp.consume_totp_passed(user, service):
         return 0
 
-    # Desbloqueio de tela (Super+L): usuario ja possui sessao grafica ativa
+    mode = cfg.get("TWOFA_MODE", "offline_only").strip().lower()
+
+    # Modo padrao (offline_only): com API online entra apenas com usuario e senha;
+    # so solicita o codigo 2FA quando viaunix-auth sinalizou falha na comunicacao com a API.
+    if mode != "always":
+        if totp.consume_require_2fa(user, service):
+            return 1
+        return 0
+
+    # Modo 'always' (opcional): exige 2FA em todo login inicial, pulando desbloqueio Super+L
     if totp.as_bool(cfg.get("TWOFA_SKIP_UNLOCK", "true")) and service in UNLOCK_SERVICES:
         if totp.has_active_graphical_session(user):
             return 0
 
-    # Login inicial com 2FA configurado -> exige pam_google_authenticator.so
     return 1
 
 

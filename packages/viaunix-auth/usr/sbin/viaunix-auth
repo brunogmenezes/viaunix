@@ -302,14 +302,17 @@ def main() -> int:
                 print("OK (OFFLINE 2FA): validado diretamente pelo codigo do Google Authenticator.")
             return 0
 
-    # 2. Fallback para cache offline da senha (ex.: desbloqueio de tela Super+L ou 1o fator + 2o fator no login)
+    # 2. Fallback para cache offline da senha quando a API falhou:
+    #    se o usuario tem 2FA configurado, sinaliza ao PAM para pedir o codigo do Google Authenticator na sequencia.
     if pw is not None and totp.as_bool(cfg.get("ALLOW_OFFLINE_CACHE", "true")):
         if check_cache(user, password):
             if not test_mode:
+                if totp.as_bool(cfg.get("REQUIRE_2FA", "true")) and totp.has_totp_configured(user):
+                    totp.mark_require_2fa(user, service)
                 trigger_vpn_connect(user, password)
-            log(syslog.LOG_INFO, f"autenticacao aprovada via cache offline para '{user}'")
+            log(syslog.LOG_INFO, f"API indisponivel: 1o fator validado via cache offline para '{user}' (solicitando 2FA se configurado)")
             if test_mode:
-                print("OK (OFFLINE): validado pelo cache local.")
+                print("OK (OFFLINE): validado pelo cache local (no login real pedira codigo 2FA).")
             return 0
 
     if test_mode:

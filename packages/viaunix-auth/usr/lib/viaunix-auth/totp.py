@@ -39,6 +39,7 @@ DEFAULTS = {
     "VERIFY_TLS": "true",
     "LOCAL_ONLY_USERS": "root",
     "REQUIRE_2FA": "true",
+    "TWOFA_MODE": "offline_only",
     "TWOFA_ISSUER": "ViaUnix",
     "TWOFA_SKIP_UNLOCK": "true",
     "TWOFA_OFFLINE_DIRECT": "true",
@@ -374,12 +375,51 @@ def has_active_graphical_session(user: str, sessions_dir: str = "/run/systemd/se
     return False
 
 
+def _require_token_path(user: str) -> str:
+    return os.path.join(RUNTIME_DIR, f"require-2fa-{user}")
+
+
+def mark_require_2fa(user: str, service: str = "") -> None:
+    """Sinaliza ao PAM (viaunix-2fa-skip) para exigir codigo 2FA nesta tentativa (falha na API)."""
+    if not valid_username(user):
+        return
+    payload = json.dumps({"ts": time.time(), "service": service})
+    try:
+        _atomic_write(_require_token_path(user), payload, mode=0o600, dir_mode=0o700)
+    except OSError:
+        pass
+
+
+def consume_require_2fa(user: str, service: str = "", max_age: float = 20.0) -> bool:
+    """Consome atomicamente o sinalizador de exigencia de 2FA por falha na API."""
+    if not valid_username(user):
+        return False
+    path = _require_token_path(user)
+    if not os.path.isfile(path):
+        return False
+    try:
+        data = json.loads(open(path, "r", encoding="utf-8").read())
+    except (OSError, ValueError):
+        data = {}
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+    ts = float(data.get("ts", 0) or 0)
+    saved_svc = str(data.get("service", ""))
+    if (time.time() - ts) > max_age or (time.time() - ts) < -5:
+        return False
+    if saved_svc and service and saved_svc != service:
+        return False
+    return True
+
+
 def reset_user_2fa(user: str) -> bool:
     """Remove o segredo TOTP do usuario (no proximo login exigira novo QR Code obrigatorio)."""
     if not valid_username(user):
         return False
     removed = False
-    for p in (totp_path(user), _passed_token_path(user)):
+    for p in (totp_path(user), _passed_token_path(user), _require_token_path(user)):
         if os.path.isfile(p):
             os.unlink(p)
             removed = True

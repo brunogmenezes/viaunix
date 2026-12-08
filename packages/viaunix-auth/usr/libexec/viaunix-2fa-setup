@@ -320,8 +320,9 @@ def main() -> int:
 
     tip = Gtk.Label(
         label=(
-            "Dica: Nos próximos logins na estação, digite sua senha e em seguida o código do Google Authenticator. "
-            "Se a rede/API estiver indisponível, digite o código de 6 dígitos diretamente no campo de senha."
+            "Dica: No dia a dia você continuará entrando apenas com usuário e senha. "
+            "O código do Google Authenticator será utilizado somente quando houver falha na comunicação com a API "
+            "(solicitado após a senha ou digitado diretamente no campo de senha)."
         )
     )
     tip.get_style_context().add_class("tip-box")

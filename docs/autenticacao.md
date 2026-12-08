@@ -23,8 +23,10 @@ A partir do `viaunix-auth` 1.1.0, todo colaborador autenticado via API possui 2F
 
 1. **Primeiro login (obrigatório):** ao abrir a sessão gráfica sem 2FA configurado, o assistente fullscreen `/usr/libexec/viaunix-2fa-setup` bloqueia o desktop exibindo o **QR Code** e a chave manual. O usuário precisa escanear no Google Authenticator e validar um código de 6 dígitos para liberar o acesso; cancelar ou fechar sem concluir encerra a sessão imediatamente.
 2. **Isolamento de segurança:** os segredos ficam em `/var/lib/viaunix-auth/totp/<usuario>` (`0600 root:root`), gerenciados pelo daemon `viaunix-2fa.service` via socket Unix autenticado por `SO_PEERCRED` do kernel — o usuário comum não pode ler, alterar nem remover o próprio 2FA.
-3. **Logins iniciais seguintes:** após a senha da API, o PAM (`pam_google_authenticator.so`) solicita o código de 6 dígitos no GDM/SSH/TTY.
-4. **Desbloqueio de tela (`Super+L`):** quando `TWOFA_SKIP_UNLOCK=true`, desbloquear uma sessão gráfica já aberta pede apenas a senha (sem repetir o 2FA).
+3. **Logins com API online (`TWOFA_MODE=offline_only`, padrão):** o colaborador entra normalmente apenas com **usuário e senha** (sem pedir o código 2FA toda vez).
+4. **Falha na comunicação com a API (offline):** o 2FA entra automaticamente como contingência segura:
+   - Se o usuário digitar **usuário + senha habitual**, o GDM solicita automaticamente o **Verification code** (6 dígitos do Google Authenticator).
+   - Se o usuário digitar **somente o código de 6 dígitos diretamente no campo de senha**, entra direto sem pedir o código duas vezes.
 5. **Contas administrativas locais (`root`, `adm-*`):** continuam autenticando apenas via `pam_unix`, sem 2FA, garantindo acesso de emergência para o suporte TI.
 6. **Reset de 2FA (troca/perda de celular):** pelo menu `⋯` → **Resetar 2FA (Google Auth)** no ViaUnix Manager (auditado) ou via terminal:
    ```sh

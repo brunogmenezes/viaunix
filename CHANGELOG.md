@@ -5,6 +5,11 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.16] - 2026-12-08
+
+### Alterado
+- `viaunix-auth` 1.1.2: altera o modo padrão do 2FA para **`TWOFA_MODE=offline_only`** — a configuração do QR Code continua obrigatória no 1º login, mas no dia a dia (com a API Júpiter online) o colaborador entra apenas com **usuário e senha**. O código de 6 dígitos do Google Authenticator só é exigido quando houver **falha de comunicação com a API** (solicitado automaticamente após a senha em cache, ou aceito diretamente no campo de senha).
+
 ## [1.2.15] - 2026-12-08
 
 ### Adicionado
