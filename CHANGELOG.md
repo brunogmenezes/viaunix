@@ -6,6 +6,7 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 ## [Não lançado]
 
 ### Corrigido
+- `manager/security_feeds.py`: atualiza as URLs da base **Malware & Phishing** para `hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt` (que já agrega URLhaus, ThreatFox, OpenPhish e ransomware) + `phishing.army/download/phishing_army_blocklist.txt` (ambas HTTP 200 públicas, substituindo links antigos 410/404).
 - `manager/security_feeds.py`: exclui automaticamente domínios corporativos do WhatsApp (`whatsapp.com`, `whatsapp.net`, `wa.me`) e LinkedIn (`linkedin.com`, `licdn.com`) do feed `Redes Sociais` (StevenBlack), impedindo que o WhatsApp Web fique offline quando **Redes Sociais** está ativo (ainda bloqueável manualmente em *Sites bloqueados extras* se desejado).
 
 ### Melhorado

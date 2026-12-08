@@ -118,8 +118,8 @@ FEED_SPECS = {
         "max_items": 60000,
         "seed": [],
         "urls": [
-            "https://urlhaus.abuse.ch/downloads/hostfile/",
-            "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/domains/tif.mini.txt",
+            "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt",
+            "https://phishing.army/download/phishing_army_blocklist.txt",
         ],
     },
     "adult": {
