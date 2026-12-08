@@ -1,0 +1,59 @@
+#!/bin/sh
+# ViaUnix - controla o LED Scroll Lock (iluminacao de teclados gamer) sem ativar Mod3 no X11
+ACTION="${1:-toggle}"
+
+is_led_on() {
+    if [ -n "$DISPLAY" ] && command -v xset >/dev/null 2>&1; then
+        if xset q 2>/dev/null | grep -Eq "Scroll Lock:[[:space:]]+on"; then
+            return 0
+        fi
+    fi
+    for f in /sys/class/leds/*::scrolllock/brightness; do
+        [ -r "$f" ] || continue
+        val=$(cat "$f" 2>/dev/null || echo 0)
+        if [ "$val" != "0" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+set_led() {
+    state="$1"
+    if [ "$state" = "1" ]; then
+        if [ -n "$DISPLAY" ] && command -v xset >/dev/null 2>&1; then
+            xset led named "Scroll Lock" 2>/dev/null || true
+        fi
+        for f in /sys/class/leds/*::scrolllock/brightness; do
+            [ -w "$f" ] && echo 1 > "$f" 2>/dev/null || true
+        done
+    else
+        if [ -n "$DISPLAY" ] && command -v xset >/dev/null 2>&1; then
+            xset -led named "Scroll Lock" 2>/dev/null || true
+        fi
+        for f in /sys/class/leds/*::scrolllock/brightness; do
+            [ -w "$f" ] && echo 0 > "$f" 2>/dev/null || true
+        done
+    fi
+}
+
+case "$ACTION" in
+    on|1)
+        set_led 1
+        ;;
+    off|0)
+        set_led 0
+        ;;
+    toggle)
+        if is_led_on; then
+            set_led 0
+        else
+            set_led 1
+        fi
+        ;;
+    *)
+        echo "Uso: viaunix-kbd-led [on|off|toggle]" >&2
+        exit 1
+        ;;
+esac
+exit 0

@@ -1,0 +1,2 @@
+# ViaUnix - libera controle do LED Scroll Lock para o usuario e acende teclados USB ao conectar
+ACTION=="add|change", SUBSYSTEM=="leds", KERNEL=="*::scrolllock", RUN+="/bin/chmod 0666 /sys$devpath/brightness"

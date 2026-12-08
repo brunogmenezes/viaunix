@@ -1,27 +1,50 @@
 #!/bin/sh
-# ViaUnix - garante o atalho do Google Chrome na Area de Trabalho do usuario (pt-BR ou en)
+# ViaUnix - garante atalhos, extensoes GNOME e iluminacao de teclado (Scroll Lock) no login
+
+# 1. Atalho do Google Chrome na Area de Trabalho (pt-BR ou en)
 SRC=/usr/share/applications/google-chrome.desktop
-[ -f "$SRC" ] || exit 0
-
-# Garante que os diretorios XDG (Area de trabalho) existam no 1o login
-xdg-user-dirs-update 2>/dev/null || true
-DESKTOP=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
-[ -n "$DESKTOP" ] && [ "$DESKTOP" != "$HOME" ] || exit 0
-mkdir -p "$DESKTOP"
-
-DEST="$DESKTOP/google-chrome.desktop"
-if [ ! -f "$DEST" ]; then
-    cp "$SRC" "$DEST"
-    chmod +x "$DEST"
+if [ -f "$SRC" ]; then
+    xdg-user-dirs-update 2>/dev/null || true
+    DESKTOP=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
+    if [ -n "$DESKTOP" ] && [ "$DESKTOP" != "$HOME" ]; then
+        mkdir -p "$DESKTOP"
+        DEST="$DESKTOP/google-chrome.desktop"
+        if [ ! -f "$DEST" ]; then
+            cp "$SRC" "$DEST"
+            chmod +x "$DEST"
+        fi
+        gio set "$DEST" metadata::trusted true 2>/dev/null || true
+    fi
 fi
 
-# Marca como confiavel para o GNOME DING exibir o icone e abrir sem aviso
-gio set "$DEST" metadata::trusted true 2>/dev/null || true
-
-# Garante as extensoes de icones, VPN, Dash to Dock e barra de tarefas ativas tambem em usuarios ja existentes
+# 2. Garante as extensoes de icones, VPN, Dash to Dock e barra de tarefas ativas tambem em usuarios ja existentes
 if command -v gnome-extensions >/dev/null 2>&1; then
     gnome-extensions enable ding@rastersoft.com 2>/dev/null || true
     gnome-extensions enable viaunix-vpn@viaunix.local 2>/dev/null || true
     gnome-extensions enable dash-to-dock@micxgx.gmail.com 2>/dev/null || true
     gnome-extensions enable window-list@gnome-shell-extensions.gcampax.github.com 2>/dev/null || true
 fi
+
+# 3. Garante atalho Scroll Lock -> viaunix-kbd-led toggle (preservando outros atalhos do usuario) e acende LED ao logar
+if [ -x /usr/bin/viaunix-kbd-led ]; then
+    if command -v gsettings >/dev/null 2>&1; then
+        SLOT="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/viaunix-kbd-led/"
+        CUR=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings 2>/dev/null || echo "@as []")
+        case "$CUR" in
+            *"$SLOT"*) ;;
+            "@as []"|"[]"|"")
+                gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "['$SLOT']" 2>/dev/null || true
+                ;;
+            *)
+                NEW=$(printf '%s' "$CUR" | sed "s|\]$|, '$SLOT']|")
+                gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "$NEW" 2>/dev/null || true
+                ;;
+        esac
+        SCHEMA="org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$SLOT"
+        gsettings set "$SCHEMA" name 'Alternar LED do teclado' 2>/dev/null || true
+        gsettings set "$SCHEMA" command '/usr/bin/viaunix-kbd-led toggle' 2>/dev/null || true
+        gsettings set "$SCHEMA" binding 'Scroll_Lock' 2>/dev/null || true
+    fi
+    /usr/bin/viaunix-kbd-led on 2>/dev/null || true
+fi
+exit 0

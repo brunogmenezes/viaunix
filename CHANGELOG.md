@@ -5,6 +5,12 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.17] - 2026-12-08
+
+### Adicionado
+- `viaunix-branding` 1.0.9: iluminação automática de teclados gamer/LED via `Scroll Lock` (`/usr/bin/viaunix-kbd-led`, regra `udev` `90-viaunix-kbd-led.rules` e atalho GNOME `Scroll_Lock` via `03-viaunix-kbd-led` + `viaunix-desktop-shortcuts`) — acende automaticamente ao fazer login e permite ligar/desligar pela tecla `Scroll Lock` / `☼` sem ativar `Mod3` (zero interferência em atalhos ou planilhas). Atualizável via APT.
+- `viaunix-base` 1.0.13: inclui `usbutils` (`lsusb`) para diagnóstico de dispositivos USB.
+
 ## [1.2.16] - 2026-12-08
 
 ### Alterado
