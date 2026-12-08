@@ -957,16 +957,66 @@
     border-color: var(--border-strong);
     background: rgba(255, 255, 255, 0.04);
   }
-  .perm-check input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
+  .perm-check input[type="checkbox"],
+  .perm-check input[type="radio"] {
+    width: 17px;
+    height: 17px;
+    padding: 0;
     margin: 2px 0 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
     accent-color: var(--accent);
     flex-shrink: 0;
     cursor: pointer;
   }
-  .perm-check strong { display: block; font-size: 12.5px; color: var(--text); }
-  .perm-check span { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; line-height: 1.35; }
+  .perm-check:has(input:checked) {
+    border-color: rgba(255, 159, 26, 0.55);
+    background: rgba(255, 159, 26, 0.08);
+  }
+  .perm-check:has(input:disabled) {
+    opacity: 0.48;
+    cursor: not-allowed;
+  }
+  .perm-check strong { display: block; font-size: 13px; color: var(--text); }
+  .perm-check > div > span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+  .perm-check .mono { display: inline; font-size: 11px; color: #93c5fd; background: rgba(56, 189, 248, 0.12); padding: 1px 5px; border-radius: 4px; }
+
+  .upg-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+  @media (max-width: 560px) { .upg-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .upg-stat {
+    background: rgba(5, 12, 24, 0.65);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 12px;
+    text-align: left;
+  }
+  .upg-stat .k {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+  }
+  .upg-stat .v {
+    font-size: 22px;
+    font-weight: 800;
+    margin-top: 4px;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .upg-stat.warn { border-color: rgba(255, 159, 26, 0.35); }
+  .upg-stat.warn .v { color: var(--accent); }
+  .upg-stat.ok { border-color: rgba(34, 197, 94, 0.35); }
+  .upg-stat.ok .v { color: var(--ok); }
+  .upg-stat.info { border-color: rgba(56, 189, 248, 0.35); }
+  .upg-stat.info .v { color: var(--blue); }
 
   /* Version & Fleet Update Bar */
   .ver-pill {
@@ -2498,32 +2548,49 @@ function openUpgradeAllModal() {
   const outdatedOffline = machines.filter(m => !m.online && m.outdated);
   const busy = machines.filter(m => m.upgrade_status === 'pending' || m.upgrade_status === 'running');
   const defaultOnlyOutdated = outdatedOnline.length > 0;
+  const previewTargets = (defaultOnlyOutdated ? outdatedOnline : online).slice(0, 8);
+  const previewMore = (defaultOnlyOutdated ? outdatedOnline.length : online.length) - previewTargets.length;
 
   openModal(`
     <div class="modal-head">
       <div>
-        <h3>${ICONS.refresh} Atualizar Frota ViaUnix</h3>
-        <div class="sub" style="margin-top:3px">Versão atual: <strong style="color:var(--text)">${esc(latestVersion ? 'ViaUnix v' + latestVersion : 'mais recente do repositório')}</strong></div>
+        <h3>${ICONS.refresh} Atualizar Estações</h3>
+        <div class="sub" style="margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <span>Versão alvo:</span>
+          <span class="ver-pill" style="padding:2px 9px;font-size:11px">${esc(latestVersion ? 'ViaUnix v' + latestVersion : 'mais recente')}</span>
+        </div>
       </div>
       <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
     </div>
 
-    <div class="info-grid" style="margin-top:12px">
-      <div class="info-item"><div class="k">Desatualizadas (online)</div><div class="v" style="color:var(--accent)">${outdatedOnline.length}</div></div>
-      <div class="info-item"><div class="k">Total online</div><div class="v" style="color:var(--ok)">${online.length}</div></div>
-      <div class="info-item"><div class="k">Já atualizando</div><div class="v">${busy.length}</div></div>
-      <div class="info-item"><div class="k">Desatualizadas offline</div><div class="v">${outdatedOffline.length}</div></div>
+    <div class="upg-stats">
+      <div class="upg-stat ${outdatedOnline.length ? 'warn' : ''}">
+        <div class="k">Desatualizadas</div>
+        <div class="v">${outdatedOnline.length}</div>
+      </div>
+      <div class="upg-stat ok">
+        <div class="k">Online</div>
+        <div class="v">${online.length}</div>
+      </div>
+      <div class="upg-stat ${busy.length ? 'info' : ''}">
+        <div class="k">Atualizando</div>
+        <div class="v">${busy.length}</div>
+      </div>
+      <div class="upg-stat">
+        <div class="k">Offline</div>
+        <div class="v">${outdatedOffline.length}</div>
+      </div>
     </div>
 
-    <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
-      <label class="perm-check" style="margin-top:0">
+    <div style="margin-top:14px;display:flex;flex-direction:column;gap:9px">
+      <label class="perm-check">
         <input type="radio" name="upgScope" value="outdated" ${defaultOnlyOutdated ? 'checked' : ''} ${outdatedOnline.length === 0 ? 'disabled' : ''}>
         <div>
           <strong>Somente estações desatualizadas (${outdatedOnline.length} online)</strong>
-          <span>Executa <span class="mono">apt update &amp;&amp; apt upgrade</span> apenas nas estações abaixo da v${esc(latestVersion || 'atual')}.</span>
+          <span>Executa <code class="mono">apt update &amp;&amp; apt upgrade</code> apenas nas estações abaixo da v${esc(latestVersion || 'atual')}.</span>
         </div>
       </label>
-      <label class="perm-check" style="margin-top:0">
+      <label class="perm-check">
         <input type="radio" name="upgScope" value="all" ${!defaultOnlyOutdated ? 'checked' : ''}>
         <div>
           <strong>Todas as estações online (${online.length})</strong>
@@ -2532,14 +2599,24 @@ function openUpgradeAllModal() {
       </label>
     </div>
 
+    ${previewTargets.length ? `
+      <div style="margin-top:12px">
+        <div class="sub" style="font-size:11px;margin-bottom:6px">Estações elegíveis agora:</div>
+        <div class="group-stations-preview">
+          ${previewTargets.map(m => `<span class="group-station-pill" style="cursor:default">🟢 ${esc(m.display_name || m.hostname)}</span>`).join('')}
+          ${previewMore > 0 ? `<span class="group-station-pill" style="cursor:default">+${previewMore} mais</span>` : ''}
+        </div>
+      </div>
+    ` : ''}
+
     <div class="callout" style="margin-top:12px">
-      A atualização roda em segundo plano sem reiniciar a máquina nem derrubar a sessão do usuário. Estações que já estiverem atualizando serão ignoradas automaticamente.
+      A atualização roda em segundo plano sem reiniciar a máquina nem derrubar a sessão do usuário. Estações já em atualização são ignoradas automaticamente.
     </div>
 
     <div class="modal-footer">
       <button class="ghost" onclick="closeModal()">Cancelar</button>
       <button id="confirmUpgradeAllBtn" class="accent" ${online.length === 0 ? 'disabled' : ''} onclick="runUpgradeAll()">
-        ${ICONS.refresh} Iniciar atualização
+        ${ICONS.refresh} Atualizar estações
       </button>
     </div>
   `);
@@ -2621,7 +2698,7 @@ function openAutoUpdateModal() {
   openModal(`
     <div class="modal-head">
       <div>
-        <h3>${ICONS.refresh} Atualização Automática da Frota</h3>
+        <h3>${ICONS.refresh} Atualização Automática das Estações</h3>
         <div class="sub" style="margin-top:3px">Mantém todas as estações online na versão atual (${esc(latestVersion ? 'v' + latestVersion : 'repositório APT')})</div>
       </div>
       <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>

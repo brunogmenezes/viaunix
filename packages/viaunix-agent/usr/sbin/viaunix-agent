@@ -657,8 +657,16 @@ def run_command(cfg: dict, token: str, cmd: dict) -> None:
         return
 
     if action == "apt_upgrade":
+        upgrade_cmd = (
+            'if [ -n "$(ls -A /var/lib/dpkg/updates 2>/dev/null)" ] || [ -n "$(dpkg --audit 2>/dev/null)" ]; then '
+            'echo "[viaunix-agent] Detectado dpkg interrompido/pendente — executando dpkg --configure -a..."; '
+            'dpkg --configure -a --force-confnew && '
+            'apt-get install -f -y -o Dpkg::Options::=--force-confnew; '
+            'fi && '
+            'apt-get update && apt-get full-upgrade -y -o Dpkg::Options::=--force-confnew'
+        )
         res = subprocess.run(
-            ["/bin/sh", "-c", "apt-get update && apt-get full-upgrade -y -o Dpkg::Options::=--force-confnew"],
+            ["/bin/sh", "-c", upgrade_cmd],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900, env=env,
         )
         post_json(result_url, {"status": "done" if res.returncode == 0 else "failed", "output": res.stdout[-30000:]}, hdr)
