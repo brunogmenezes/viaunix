@@ -1,7 +1,10 @@
-# Habilita icones na area de trabalho (DING), extensao ViaUnix VPN e barra de tarefas (Window List) no GNOME
+# Habilita icones na area de trabalho (DING), extensao ViaUnix VPN, Dash to Dock e barra de tarefas (Window List) no GNOME
 [org/gnome/shell]
-enabled-extensions=['ding@rastersoft.com', 'viaunix-vpn@viaunix.local', 'window-list@gnome-shell-extensions.gcampax.github.com']
+enabled-extensions=['ding@rastersoft.com', 'viaunix-vpn@viaunix.local', 'dash-to-dock@micxgx.gmail.com', 'window-list@gnome-shell-extensions.gcampax.github.com']
 
-# Exibe a barra de tarefas em todos os monitores conectados
+# Exibe a barra de tarefas e o Dash to Dock em todos os monitores conectados
 [org/gnome/shell/extensions/window-list]
 show-on-all-monitors=true
+
+[org/gnome/shell/extensions/dash-to-dock]
+multi-monitor=true

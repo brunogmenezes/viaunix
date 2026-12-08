@@ -5,7 +5,10 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.15] - 2026-12-08
+
 ### Adicionado
+- `viaunix-branding` 1.0.8 + `viaunix-base` 1.0.12: inclui `gnome-shell-extension-dashtodock` por padrão e ativa **Dash to Dock** (`dash-to-dock@micxgx.gmail.com`, com `multi-monitor=true`) em todas as estações (tanto para novos usuários via `dconf` quanto para usuários existentes no login via `viaunix-desktop-shortcuts`). Atualizável via APT.
 - `manager/` + `viaunix-agent` 1.2.10: novo botão **Forçar QR Code 2FA** (`force_2fa_setup`) no menu `⋯` de cada estação online, abrindo imediatamente o assistente obrigatório do Google Authenticator na sessão gráfica ativa (com opção de resetar o 2FA antes caso já esteja configurado), sem exigir logout ou reinício.
 
 ### Corrigido
