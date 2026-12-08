@@ -5,6 +5,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Corrigido
+- `viaunix-auth` 1.1.1: especifica `gi.require_version("Gdk", "3.0")` e `gi.require_version("GdkPixbuf", "2.0")` antes do import em `/usr/libexec/viaunix-2fa-setup`, corrigindo conflito com `Gdk 4.0` no Debian 13 que impedia a abertura do assistente obrigatório de QR Code.
+
 ## [1.2.14] - 2026-12-08
 
 ### Corrigido
