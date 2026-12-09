@@ -5,6 +5,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Corrigido
+- `viaunix-base` 1.0.14: corrige definitivamente o bug de `/etc/resolv.conf` vazio (0 bytes) em estações instaladas via ISO/Calamares quando `systemd-resolved` está ativo — adiciona `/usr/sbin/viaunix-ensure-resolv`, o serviço `viaunix-resolv-fix.service` (antes do `systemd-resolved` no boot) e `DEBIAN/postinst` (correção imediata via APT) para vincular `/etc/resolv.conf -> ../run/systemd/resolve/stub-resolv.conf` sempre que o arquivo estiver ausente, vazio ou sem `nameserver` (preservando intacto qualquer DNS estático configurado manualmente).
+
 ## [1.2.19] - 2026-12-09
 
 ### Corrigido

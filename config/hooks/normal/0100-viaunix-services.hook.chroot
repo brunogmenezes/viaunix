@@ -4,6 +4,8 @@ set -e
 systemctl enable fail2ban || true
 systemctl enable apparmor || true
 systemctl enable systemd-timesyncd || true
+systemctl enable systemd-resolved || true
+systemctl enable viaunix-resolv-fix || true
 
 # Garante permissao de execucao nos scripts do instalador (mesmo quando editados no Windows)
 chmod +x /usr/local/bin/viaunix-installer-* /usr/local/sbin/viaunix-live-setup 2>/dev/null || true

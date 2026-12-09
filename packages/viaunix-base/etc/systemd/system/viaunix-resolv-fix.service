@@ -1,0 +1,13 @@
+[Unit]
+Description=ViaUnix - Garantir symlink /etc/resolv.conf para systemd-resolved
+DefaultDependencies=no
+After=local-fs.target
+Before=systemd-resolved.service NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/viaunix-ensure-resolv
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target

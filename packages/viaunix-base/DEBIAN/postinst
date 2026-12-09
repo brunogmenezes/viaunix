@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    if [ -x /usr/sbin/viaunix-ensure-resolv ]; then
+        /usr/sbin/viaunix-ensure-resolv || true
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl enable viaunix-resolv-fix.service >/dev/null 2>&1 || true
+        systemctl enable systemd-resolved.service >/dev/null 2>&1 || true
+        if [ -d /run/systemd/system ] && ! grep -qw "boot=live" /proc/cmdline 2>/dev/null; then
+            systemctl daemon-reload || true
+            systemctl restart systemd-resolved.service >/dev/null 2>&1 || true
+        fi
+    fi
+fi
+exit 0

@@ -1,0 +1,20 @@
+#!/bin/sh
+# ViaUnix - Garante que /etc/resolv.conf aponte para o stub do systemd-resolved
+# quando estiver ausente, vazio (0 bytes) ou sem nenhuma diretiva 'nameserver'.
+# Preserva intacto qualquer /etc/resolv.conf com 'nameserver' configurado manualmente.
+set -e
+
+if [ ! -x /usr/lib/systemd/systemd-resolved ] && [ ! -x /lib/systemd/systemd-resolved ]; then
+    exit 0
+fi
+
+# Se ja e symlink (ex: ../run/systemd/resolve/stub-resolv.conf), mantem como esta
+if [ -L /etc/resolv.conf ]; then
+    exit 0
+fi
+
+# So corrige se nao existir, estiver vazio ou nao contiver nenhuma linha 'nameserver'
+if [ ! -s /etc/resolv.conf ] || ! grep -qE '^[[:space:]]*nameserver[[:space:]]+' /etc/resolv.conf 2>/dev/null; then
+    ln -sf ../run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
+fi
+exit 0
