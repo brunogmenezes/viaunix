@@ -111,6 +111,35 @@ CURATED_GAMBLING_DOMAINS = [
     "bwin.com", "betfair.com", "betway.com", "f12.bet", "br4bet.com",
 ]
 
+CURATED_ADULT_DOMAINS = [
+    "xvideos.com", "www.xvideos.com", "xvideos.es", "xv-videos1.com", "xvideos-cdn.com",
+    "pornhub.com", "www.pornhub.com", "pt.pornhub.com", "pornhubpremium.com", "phncdn.com",
+    "xnxx.com", "www.xnxx.com", "xnxx.es",
+    "xhamster.com", "www.xhamster.com", "xhamsterlive.com", "xhcdn.com",
+    "redtube.com", "www.redtube.com",
+    "youporn.com", "www.youporn.com",
+    "tube8.com", "www.tube8.com",
+    "spankbang.com", "www.spankbang.com",
+    "eporner.com", "www.eporner.com",
+    "onlyfans.com", "www.onlyfans.com",
+    "privacy.com.br", "www.privacy.com.br",
+    "cameraprive.com", "www.cameraprive.com",
+    "chaturbate.com", "www.chaturbate.com",
+    "stripchat.com", "www.stripchat.com",
+    "bongacams.com", "livejasmin.com", "cam4.com", "myfreecams.com",
+    "camsoda.com", "flirt4free.com", "jerkmate.com",
+    "brazzers.com", "bangbros.com", "naughtyamerica.com", "realitykings.com",
+    "beeg.com", "youjizz.com", "hqporner.com", "txxx.com", "motherless.com",
+    "porntrex.com", "tnaflix.com", "drtuber.com", "sunporno.com",
+    "pornone.com", "anyporn.com", "pornhat.com", "thumbzilla.com",
+    "sex.com", "playboy.com", "theporndude.com", "porndude.com",
+    "erome.com", "redgifs.com",
+    "rule34.xxx", "nhentai.net", "hanime.tv", "hentaihaven.xxx",
+    "fatalmodel.com", "www.fatalmodel.com",
+    "skokka.com", "br.skokka.com",
+    "photoacompanhantes.com", "www.photoacompanhantes.com",
+]
+
 FEED_SPECS = {
     "malware": {
         "label": "Malware & Phishing",
@@ -126,7 +155,7 @@ FEED_SPECS = {
         "label": "Conteúdo Adulto / Pornografia",
         "kind": "domains",
         "max_items": 60000,
-        "seed": [],
+        "seed": CURATED_ADULT_DOMAINS,
         "urls": [
             "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts",
         ],
@@ -499,7 +528,7 @@ def compute_policy_hash(effective: dict, feeds_meta: dict) -> str:
     if effective.get("block_malicious_ips"):
         fm = feeds_meta.get("malicious_ips", {})
         active_feeds["malicious_ips"] = f"{fm.get('sha256', '')}:{fm.get('count', 0)}"
-    payload = json.dumps({"v": 2, "eff": effective, "feeds": active_feeds}, sort_keys=True, separators=(",", ":"))
+    payload = json.dumps({"v": 3, "eff": effective, "feeds": active_feeds}, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
@@ -526,7 +555,7 @@ def build_agent_policy_bundle(feeds_dir: str, effective: dict) -> dict:
     # 1. Dominios bloqueados em /etc/hosts (todas as categorias ativas + custom_block_domains)
     hosts_domains: list[str] = []
     hosts_seen: set[str] = set()
-    max_total_hosts = 80000
+    max_total_hosts = 100000
 
     # Prioridade 1: dominios personalizados do admin (+ www.)
     for d in effective.get("custom_block_domains", []):
@@ -535,30 +564,64 @@ def build_agent_policy_bundle(feeds_dir: str, effective: dict) -> dict:
                 hosts_seen.add(variant)
                 hosts_domains.append(variant)
 
-    # Prioridade 2: categorias ativas (feeds mundiais)
-    for bool_key, feed_key in CATEGORY_TO_FEED.items():
-        if not effective.get(bool_key):
-            continue
-        for d in read_feed_items(feeds_dir, feed_key):
+    # Prioridade 2: listas curadas das categorias ativas (garante os principais dominios mesmo antes de rebaixar feeds)
+    active_feeds = [feed_key for bool_key, feed_key in CATEGORY_TO_FEED.items() if effective.get(bool_key)]
+    for feed_key in active_feeds:
+        for seed_item in FEED_SPECS[feed_key]["seed"]:
+            d = normalize_domain(seed_item)
+            if not d:
+                continue
             if feed_key == "social" and _is_domain_allowed(d, SOCIAL_EXEMPT_DOMAINS):
                 continue
             if d not in hosts_seen and not _is_domain_allowed(d, allow_set):
                 hosts_seen.add(d)
                 hosts_domains.append(d)
+
+    # Prioridade 3: feeds mundiais com cota justa por categoria ativa (evita 1 categoria esgotar o limite das demais)
+    if active_feeds and len(hosts_domains) < max_total_hosts:
+        feed_lists: list[tuple[str, list[str]]] = [(fk, read_feed_items(feeds_dir, fk)) for fk in active_feeds]
+        remaining = max_total_hosts - len(hosts_domains)
+        fair_quota = max(5000, remaining // len(feed_lists))
+        leftovers: list[tuple[str, list[str]]] = []
+
+        for feed_key, items in feed_lists:
+            added = 0
+            idx = 0
+            for idx, d in enumerate(items):
+                if added >= fair_quota or len(hosts_domains) >= max_total_hosts:
+                    leftovers.append((feed_key, items[idx:]))
+                    break
+                if feed_key == "social" and _is_domain_allowed(d, SOCIAL_EXEMPT_DOMAINS):
+                    continue
+                if d not in hosts_seen and not _is_domain_allowed(d, allow_set):
+                    hosts_seen.add(d)
+                    hosts_domains.append(d)
+                    added += 1
+
+        # Preenche eventual folga restante com dominios excedentes das listas maiores
+        for feed_key, items in leftovers:
+            if len(hosts_domains) >= max_total_hosts:
+                break
+            for d in items:
                 if len(hosts_domains) >= max_total_hosts:
                     break
-        if len(hosts_domains) >= max_total_hosts:
-            break
+                if feed_key == "social" and _is_domain_allowed(d, SOCIAL_EXEMPT_DOMAINS):
+                    continue
+                if d not in hosts_seen and not _is_domain_allowed(d, allow_set):
+                    hosts_seen.add(d)
+                    hosts_domains.append(d)
 
-    # 2. Lista enxuta para Chrome URLBlocklist / Firefox WebsiteFilter (bloqueia *.dominio)
+    # 2. Lista enxuta para Chrome URLBlocklist / Firefox WebsiteFilter (bloqueia *.dominio instantaneamente)
     chrome_block_urls: list[str] = list(effective.get("custom_block_domains", []))
-    if effective.get("block_social"):
-        for d in CURATED_SOCIAL_DOMAINS:
-            root = d[4:] if d.startswith("www.") else d
-            if root not in chrome_block_urls and not _is_domain_allowed(root, allow_set):
-                chrome_block_urls.append(root)
-    if effective.get("block_gambling"):
-        for d in CURATED_GAMBLING_DOMAINS:
+    curated_chrome_groups = (
+        ("block_adult", CURATED_ADULT_DOMAINS),
+        ("block_social", CURATED_SOCIAL_DOMAINS),
+        ("block_gambling", CURATED_GAMBLING_DOMAINS),
+    )
+    for bool_key, curated_list in curated_chrome_groups:
+        if not effective.get(bool_key):
+            continue
+        for d in curated_list:
             root = d[4:] if d.startswith("www.") else d
             if root not in chrome_block_urls and not _is_domain_allowed(root, allow_set):
                 chrome_block_urls.append(root)

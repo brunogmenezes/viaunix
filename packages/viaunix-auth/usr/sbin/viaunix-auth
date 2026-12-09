@@ -152,16 +152,17 @@ def authenticate_api(cfg: dict, user: str, password: str) -> str:
             status = getattr(resp, "status", 200)
             body = resp.read().decode("utf-8", errors="replace")
             if status != 200:
-                return "denied" if 400 <= status < 500 else "network_error"
+                return "denied" if status in (400, 401, 403) else "network_error"
             data = json.loads(body)
             token = data.get("accessToken") if isinstance(data, dict) else None
             if isinstance(token, str) and token.strip():
                 return "ok"
             return "denied"
     except urllib.error.HTTPError as exc:
-        if 400 <= exc.code < 500:
+        if exc.code in (400, 401, 403):
+            log(syslog.LOG_NOTICE, f"API retornou HTTP {exc.code} para '{user}'")
             return "denied"
-        log(syslog.LOG_WARNING, f"API retornou HTTP {exc.code} para '{user}'")
+        log(syslog.LOG_WARNING, f"API retornou HTTP {exc.code} para '{user}' (tratado como indisponivel)")
         return "network_error"
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
         log(syslog.LOG_WARNING, f"API indisponivel para '{user}': {exc}")
@@ -263,6 +264,22 @@ def main() -> int:
         pw = None
 
     service = os.environ.get("PAM_SERVICE", "")
+    can_fallback_2fa = (
+        pw is not None
+        and totp.as_bool(cfg.get("REQUIRE_2FA", "true"))
+        and totp.has_totp_configured(user)
+        and bool(service)
+        and service not in totp.NON_LOGIN_SERVICES
+    )
+    try:
+        max_failures = max(1, int(cfg.get("TWOFA_FALLBACK_AFTER_FAILURES", "3") or "3"))
+    except ValueError:
+        max_failures = 3
+    try:
+        failure_window = max(30.0, float(cfg.get("TWOFA_FAILURE_WINDOW", "300") or "300"))
+    except ValueError:
+        failure_window = 300.0
+
     result = authenticate_api(cfg, user, password)
 
     if result == "ok":
@@ -273,6 +290,7 @@ def main() -> int:
             if not test_mode and not ensure_local_user(user, cfg.get("USER_GROUPS", "")):
                 return 1
         if not test_mode:
+            totp.clear_auth_failures(user)
             totp.mark_api_user(user)
             if totp.as_bool(cfg.get("ALLOW_OFFLINE_CACHE", "true")):
                 update_cache(user, password)
@@ -285,17 +303,29 @@ def main() -> int:
 
     if result == "denied":
         if not test_mode:
-            revoke_cache(user)
-        log(syslog.LOG_NOTICE, f"autenticacao recusada pela API para '{user}'")
-        if test_mode:
-            print("NEGADO: credenciais recusadas pela API.")
+            fail_count = totp.record_auth_failure(user, window_seconds=failure_window)
+            if can_fallback_2fa and fail_count >= max_failures:
+                totp.clear_auth_failures(user)
+                totp.mark_require_2fa(user, service)
+                log(
+                    syslog.LOG_NOTICE,
+                    f"{fail_count} falhas de senha para '{user}' (service={service}): "
+                    f"redirecionando para autenticacao 2FA Google Authenticator",
+                )
+                return 0
+            log(syslog.LOG_NOTICE, f"autenticacao recusada pela API para '{user}' (falha {fail_count}/{max_failures})")
+        else:
+            has_2fa = pw is not None and totp.has_totp_configured(user)
+            extra = f" (no login real, apos {max_failures} falhas vai para o 2FA)" if has_2fa else ""
+            print(f"NEGADO: credenciais recusadas pela API.{extra}")
         return 1
 
-    # Falha na comunicacao com a API (sem rede/timeout/HTTP 5xx):
+    # Falha na comunicacao com a API (sem rede/timeout/HTTP 404/408/429/5xx/JSON invalido):
     # 1. Permite autenticar diretamente com codigo de 6 digitos do Google Authenticator
     if pw is not None and totp.as_bool(cfg.get("TWOFA_OFFLINE_DIRECT", "true")):
         if totp.verify_totp_file(user, password):
             if not test_mode:
+                totp.clear_auth_failures(user)
                 totp.mark_totp_passed(user, service)
             log(syslog.LOG_INFO, f"autenticacao aprovada offline via Google Authenticator (API indisponivel) para '{user}'")
             if test_mode:
@@ -307,7 +337,8 @@ def main() -> int:
     if pw is not None and totp.as_bool(cfg.get("ALLOW_OFFLINE_CACHE", "true")):
         if check_cache(user, password):
             if not test_mode:
-                if totp.as_bool(cfg.get("REQUIRE_2FA", "true")) and totp.has_totp_configured(user):
+                totp.clear_auth_failures(user)
+                if can_fallback_2fa:
                     totp.mark_require_2fa(user, service)
                 trigger_vpn_connect(user, password)
             log(syslog.LOG_INFO, f"API indisponivel: 1o fator validado via cache offline para '{user}' (solicitando 2FA se configurado)")
@@ -315,8 +346,23 @@ def main() -> int:
                 print("OK (OFFLINE): validado pelo cache local (no login real pedira codigo 2FA).")
             return 0
 
+    # 3. API indisponivel e cache local nao conferiu (ou ausente):
+    #    se o usuario ja possui 2FA configurado, vai direto para o prompt do Google Authenticator.
+    if can_fallback_2fa:
+        totp.clear_auth_failures(user)
+        totp.mark_require_2fa(user, service)
+        log(
+            syslog.LOG_INFO,
+            f"API indisponivel para '{user}' (service={service}): "
+            f"redirecionando imediatamente para autenticacao 2FA Google Authenticator",
+        )
+        return 0
+
     if test_mode:
-        print("ERRO: API indisponivel e codigo 2FA / cache offline invalido.")
+        if pw is not None and totp.has_totp_configured(user):
+            print("OFFLINE: API indisponivel — no login real redirecionaria direto para o codigo 2FA do Google Authenticator.")
+        else:
+            print("ERRO: API indisponivel e codigo 2FA / cache offline invalido.")
     return 1
 
 

@@ -17,18 +17,7 @@ import sys
 sys.path.insert(0, "/usr/lib/viaunix-auth")
 import totp  # noqa: E402
 
-NON_LOGIN_SERVICES = {
-    "sudo",
-    "sudo-i",
-    "su",
-    "polkit-1",
-    "pkexec",
-    "cron",
-    "chfn",
-    "chsh",
-    "cups",
-    "ppp",
-}
+NON_LOGIN_SERVICES = totp.NON_LOGIN_SERVICES
 
 UNLOCK_SERVICES = {
     "gdm-password",
@@ -69,13 +58,15 @@ def main() -> int:
     if totp.consume_totp_passed(user, service):
         return 0
 
+    # Se viaunix-auth sinalizou explicitamente 2FA (falha da API ou 3 erros de senha),
+    # sempre exige o codigo do Google Authenticator, independente do modo ou unlock.
+    if totp.consume_require_2fa(user, service):
+        return 1
+
     mode = cfg.get("TWOFA_MODE", "offline_only").strip().lower()
 
-    # Modo padrao (offline_only): com API online entra apenas com usuario e senha;
-    # so solicita o codigo 2FA quando viaunix-auth sinalizou falha na comunicacao com a API.
+    # Modo padrao (offline_only): com API online e senha valida entra apenas com usuario e senha.
     if mode != "always":
-        if totp.consume_require_2fa(user, service):
-            return 1
         return 0
 
     # Modo 'always' (opcional): exige 2FA em todo login inicial, pulando desbloqueio Super+L

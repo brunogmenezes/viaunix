@@ -5,7 +5,17 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.19] - 2026-12-09
+
 ### Corrigido
+- `viaunix-auth` 1.1.3: corrige o fallback de autenticação 2FA (Google Authenticator) quando a API Júpiter falha ou retorna erro:
+  - Quando a API estiver indisponível (sem rede, timeout, HTTP 404/408/429/5xx ou resposta não-JSON) e o usuário já tiver 2FA configurado, o login redireciona **imediatamente** para o prompt `Verification code:` do Google Authenticator mesmo que o cache offline da senha não bata ou esteja vazio (além de continuar aceitando o código de 6 dígitos direto no campo de senha).
+  - Ao errar/recusar a senha **3 vezes seguidas** (janela de 5 minutos, configurável em `TWOFA_FALLBACK_AFTER_FAILURES=3`), redireciona automaticamente para a autenticação 2FA do Google Authenticator (`Verification code:`) no login/desbloqueio — nunca liberando serviços não-login (`sudo`, `su`, `polkit-1`, `pkexec`) nem contas sem 2FA configurado.
+  - Para de apagar o cache offline da senha (`cache.json`) após uma única recusa da API (evita perder o cache offline por erro de digitação ou falha temporária da API).
+- `manager/security_feeds.py` + `viaunix-agent` 1.3.2: corrige o bloqueio da categoria **Conteúdo Adulto / Pornografia** (`xvideos.com`, `pornhub.com`, `xnxx.com`, `xhamster.com`, etc.):
+  - Adiciona lista curada `CURATED_ADULT_DOMAINS` com prioridade no `/etc/hosts` e no `URLBlocklist` do Chrome/Firefox, exibindo na hora a tela corporativa *"Esta página foi bloqueada — Sua organização não permite que você acesse este site"* (evitando que domínios com letra X sejam cortados pelo limite alfabético e evitando `ERR_TIMED_OUT`).
+  - Distribui a cota de `/etc/hosts` (até 100.000 domínios) de forma justa entre as categorias ativas e incrementa o `policy_hash` (`v3`) para sincronização automática imediata.
+  - `viaunix-agent` 1.3.2 (`/usr/lib/viaunix-agent/policy.py`): grava entradas IPv4 (`0.0.0.0`) e IPv6 (`::`) no bloco gerenciado do `/etc/hosts`, evitando bypass ou timeout em redes dual-stack.
 - `manager/security_feeds.py`: atualiza as URLs da base **Malware & Phishing** para `hagezi/dns-blocklists/main/wildcard/tif.mini-onlydomains.txt` (que já agrega URLhaus, ThreatFox, OpenPhish e ransomware) + `phishing.army/download/phishing_army_blocklist.txt` (ambas HTTP 200 públicas, substituindo links antigos 410/404).
 - `manager/security_feeds.py`: exclui automaticamente domínios corporativos do WhatsApp (`whatsapp.com`, `whatsapp.net`, `wa.me`) e LinkedIn (`linkedin.com`, `licdn.com`) do feed `Redes Sociais` (StevenBlack), impedindo que o WhatsApp Web fique offline quando **Redes Sociais** está ativo (ainda bloqueável manualmente em *Sites bloqueados extras* se desejado).
 

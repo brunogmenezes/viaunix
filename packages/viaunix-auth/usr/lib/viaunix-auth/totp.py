@@ -30,6 +30,19 @@ RUNTIME_DIR = "/run/viaunix-auth"
 USER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
 CODE_RE = re.compile(r"^\d{6}$")
 
+NON_LOGIN_SERVICES = {
+    "sudo",
+    "sudo-i",
+    "su",
+    "polkit-1",
+    "pkexec",
+    "cron",
+    "chfn",
+    "chsh",
+    "cups",
+    "ppp",
+}
+
 DEFAULTS = {
     "API_URL": "https://api.jupiter.com.br/action/Usuario/logar",
     "TIMEOUT": "10",
@@ -43,6 +56,8 @@ DEFAULTS = {
     "TWOFA_ISSUER": "ViaUnix",
     "TWOFA_SKIP_UNLOCK": "true",
     "TWOFA_OFFLINE_DIRECT": "true",
+    "TWOFA_FALLBACK_AFTER_FAILURES": "3",
+    "TWOFA_FAILURE_WINDOW": "300",
 }
 
 
@@ -414,12 +429,53 @@ def consume_require_2fa(user: str, service: str = "", max_age: float = 20.0) -> 
     return True
 
 
+def _failures_path(user: str) -> str:
+    return os.path.join(RUNTIME_DIR, f"auth-fail-{user}")
+
+
+def record_auth_failure(user: str, window_seconds: float = 300.0, now: float | None = None) -> int:
+    """Registra uma falha de senha recente dentro da janela (padrao 5 min) e retorna o total."""
+    if not valid_username(user):
+        return 0
+    ts = time.time() if now is None else float(now)
+    path = _failures_path(user)
+    prev = []
+    if os.path.isfile(path):
+        try:
+            data = json.loads(open(path, "r", encoding="utf-8").read())
+            if isinstance(data, list):
+                prev = [float(x) for x in data if isinstance(x, (int, float))]
+        except (OSError, ValueError):
+            prev = []
+    cutoff = ts - max(10.0, float(window_seconds))
+    recent = [t for t in prev if cutoff <= t <= ts + 5.0]
+    recent.append(ts)
+    recent = recent[-20:]
+    try:
+        _atomic_write(path, json.dumps(recent), mode=0o600, dir_mode=0o700)
+    except OSError:
+        pass
+    return len(recent)
+
+
+def clear_auth_failures(user: str) -> None:
+    """Limpa o contador de falhas recentes de senha do usuario."""
+    if not valid_username(user):
+        return
+    path = _failures_path(user)
+    if os.path.isfile(path):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
 def reset_user_2fa(user: str) -> bool:
     """Remove o segredo TOTP do usuario (no proximo login exigira novo QR Code obrigatorio)."""
     if not valid_username(user):
         return False
     removed = False
-    for p in (totp_path(user), _passed_token_path(user), _require_token_path(user)):
+    for p in (totp_path(user), _passed_token_path(user), _require_token_path(user), _failures_path(user)):
         if os.path.isfile(p):
             os.unlink(p)
             removed = True

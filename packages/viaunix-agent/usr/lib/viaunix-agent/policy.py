@@ -94,9 +94,11 @@ def apply_hosts(domains: list[str], hosts_path: str = HOSTS_PATH) -> int:
     if valid:
         kept.append("")
         kept.append(HOSTS_BEGIN)
-        # 8 dominios por linha mantem /etc/hosts compacto e rapido para glibc
+        # 8 dominios por linha (IPv4 0.0.0.0 + IPv6 ::) evita bypass/timeout em redes dual-stack
         for i in range(0, len(valid), 8):
-            kept.append("0.0.0.0 " + " ".join(valid[i:i + 8]))
+            chunk = " ".join(valid[i:i + 8])
+            kept.append("0.0.0.0 " + chunk)
+            kept.append(":: " + chunk)
         kept.append(HOSTS_END)
 
     _atomic_write(hosts_path, "\n".join(kept) + "\n", mode=0o644)
