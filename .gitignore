@@ -18,3 +18,6 @@ build-*.log
 *.ovpn
 packages/viaunix-vpn/etc/openvpn/client/viaunix.conf
 packages/viaunix-vpn/etc/viaunix/vpn-keypass
+/ramal-linux.zip
+/ViaRadio-Ramal-Setup-*.exe
+/navdesk_*.deb

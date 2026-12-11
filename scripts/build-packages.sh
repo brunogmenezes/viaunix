@@ -42,5 +42,36 @@ done
 
 rm -f config/packages.chroot/viaunix-*.deb
 cp "$OUT"/*.deb config/packages.chroot/
+
+# Pacotes .deb de terceiros versionados no projeto (ex: navdesk)
+if [ -d vendor/debs ]; then
+    for vdeb in vendor/debs/*.deb; do
+        [ -f "$vdeb" ] || continue
+        vname=$(dpkg-deb -f "$vdeb" Package)
+        cp "$vdeb" "$OUT/"
+        rm -f "config/packages.chroot/${vname}"_*.deb
+        cp "$vdeb" config/packages.chroot/
+    done
+fi
+
+# ViaRadio Ramal nativo Linux (empacota automaticamente se ramal-linux.zip estiver presente, ou reutiliza cache)
+if [ -f ramal-linux.zip ]; then
+    CACHED_RAMAL=$(ls -t build/cache/viaradio-ramal_*.deb 2>/dev/null | head -n 1 || true)
+    if [ -z "$CACHED_RAMAL" ] || [ ramal-linux.zip -nt "$CACHED_RAMAL" ]; then
+        sh scripts/empacotar-ramal.sh ramal-linux.zip
+    else
+        cp "$CACHED_RAMAL" "$OUT/"
+        rm -f config/packages.chroot/viaradio-ramal_*.deb
+        cp "$CACHED_RAMAL" config/packages.chroot/
+    fi
+else
+    CACHED_RAMAL=$(ls -t build/cache/viaradio-ramal_*.deb 2>/dev/null | head -n 1 || true)
+    if [ -n "$CACHED_RAMAL" ]; then
+        cp "$CACHED_RAMAL" "$OUT/"
+        rm -f config/packages.chroot/viaradio-ramal_*.deb
+        cp "$CACHED_RAMAL" config/packages.chroot/
+    fi
+fi
+
 sh scripts/baixar-chrome.sh
 ls -lh "$OUT"

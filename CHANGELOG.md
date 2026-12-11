@@ -5,6 +5,13 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.20] - 2026-12-11
+
+### Adicionado
+- `viaunix-base` 1.0.15 + `vendor/debs/navdesk_1.7.1_all.deb`: inclui **NavDesk** (`navdesk 1.7.1`) instalado por padrão em todas as estações (via APT e ISO), ao lado do **ViaRádio Ramal**.
+- `scripts/empacotar-ramal.sh` + `assets/viaradio-ramal.png` + `scripts/build-packages.sh`: empacotamento automatizado do build oficial nativo Linux do **ViaRádio Ramal** (`ramal-linux.zip` / `ramal-electron-1.5.3.tar.gz`) como `viaradio-ramal 1.5.3-2` (`amd64`), substituindo a conversão anterior e integrando automaticamente `vendor/debs/*.deb` e `viaradio-ramal` na publicação APT e na geração da ISO.
+- `viaunix-remote` 3.0.2: adiciona drop-in systemd `/etc/systemd/system/navdesk.service.d/10-viaunix-gdm.conf` (`DISPLAY=:1`) e liberação imediata de `xhost +SI:localuser:navdesk` na sessão gráfica ativa durante o `postinst`, garantindo funcionamento imediato do NavDesk no GDM3/X11 do ViaUnix.
+
 ### Corrigido
 - `viaunix-base` 1.0.14: corrige definitivamente o bug de `/etc/resolv.conf` vazio (0 bytes) em estações instaladas via ISO/Calamares quando `systemd-resolved` está ativo — adiciona `/usr/sbin/viaunix-ensure-resolv`, o serviço `viaunix-resolv-fix.service` (antes do `systemd-resolved` no boot) e `DEBIAN/postinst` (correção imediata via APT) para vincular `/etc/resolv.conf -> ../run/systemd/resolve/stub-resolv.conf` sempre que o arquivo estiver ausente, vazio ou sem `nameserver` (preservando intacto qualquer DNS estático configurado manualmente).
 

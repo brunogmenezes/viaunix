@@ -28,5 +28,22 @@ if [ "$1" = configure ]; then
             fi
         fi
     done
+    # 3. Integracao do NavDesk com GDM3 (DISPLAY=:1 e xhost imediato na sessao ativa)
+    if [ -d /run/systemd/system ] && ! grep -qw "boot=live" /proc/cmdline 2>/dev/null; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        if command -v xhost >/dev/null 2>&1 && id -u navdesk >/dev/null 2>&1; then
+            for sock in /tmp/.X11-unix/X*; do
+                [ -S "$sock" ] || continue
+                dnum="${sock#/tmp/.X11-unix/X}"
+                for xauth in /run/user/*/gdm/Xauthority /home/*/.Xauthority; do
+                    [ -f "$xauth" ] || continue
+                    DISPLAY=":${dnum}" XAUTHORITY="$xauth" xhost +SI:localuser:navdesk >/dev/null 2>&1 || true
+                done
+            done
+        fi
+        if systemctl is-active --quiet navdesk.service 2>/dev/null; then
+            systemctl restart navdesk.service >/dev/null 2>&1 || true
+        fi
+    fi
 fi
 exit 0
