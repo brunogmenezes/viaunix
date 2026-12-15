@@ -129,10 +129,12 @@ def apply_browser_policies(
 
     block_urls = [str(d).strip().lower() for d in (chrome_block_urls or []) if DOMAIN_RE.fullmatch(str(d).strip().lower())]
     allow_urls = [str(d).strip().lower() for d in (allow_domains or []) if DOMAIN_RE.fullmatch(str(d).strip().lower())]
-    if block_urls:
-        chrome_pol["URLBlocklist"] = block_urls
-    if allow_urls:
-        chrome_pol["URLAllowlist"] = allow_urls
+    kiosk_active = os.path.isfile("/etc/opt/chrome/policies/managed/viaunix-kiosk.json")
+    if not kiosk_active:
+        if block_urls:
+            chrome_pol["URLBlocklist"] = block_urls
+        if allow_urls:
+            chrome_pol["URLAllowlist"] = allow_urls
 
     if chrome_pol:
         _atomic_write(chrome_path, json.dumps(chrome_pol, indent=2, sort_keys=True) + "\n", mode=0o644)

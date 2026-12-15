@@ -29,6 +29,7 @@ TOTP_DIR = os.path.join(STATE_DIR, "totp")
 RUNTIME_DIR = "/run/viaunix-auth"
 USER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$")
 CODE_RE = re.compile(r"^\d{6}$")
+KIOSK_USERS = {"viaunix-ponto"}
 
 NON_LOGIN_SERVICES = {
     "sudo",
@@ -150,11 +151,11 @@ def _has_locked_shadow_password(user: str) -> bool:
 
 
 def is_api_managed_user(cfg: dict, user: str) -> bool:
-    """Retorna True se o usuario e gerenciado via API Jupiter (nunca root/adm-*/contas locais)."""
+    """Retorna True se o usuario e gerenciado via API Jupiter (nunca root/adm-*/quiosque/contas locais)."""
     if not valid_username(user):
         return False
     local_only = {u.strip() for u in cfg.get("LOCAL_ONLY_USERS", "root").split(",") if u.strip()}
-    if user in local_only or user.startswith("adm-"):
+    if user in local_only or user in KIOSK_USERS or user.startswith("adm-"):
         return False
     try:
         pw = pwd.getpwnam(user)

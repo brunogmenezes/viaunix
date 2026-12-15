@@ -5,6 +5,16 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.21] - 2026-12-15
+
+### Adicionado
+- **Estação de Ponto (Modo Quiosque gerenciado pelo Manager)** (`manager/` + `viaunix-agent 1.3.3` + `viaunix-auth 1.1.4` + `viaunix-base 1.0.16`):
+  - Novo controle no **ViaUnix Manager** (`PATCH /api/machines/{id}/kiosk`, badge **`PONTO`**, filtro **Ponto** e opção **Definir como Estação de Ponto** no menu `⋯` de cada estação, com URL configurável padrão `https://ponto-v2.jupiter.com.br/`).
+  - Aplicativo dedicado `/usr/bin/viaunix-ponto` + sessão X11 travada `/usr/share/xsessions/viaunix-ponto.desktop` (`/usr/libexec/viaunix-ponto-session` com Openbox sem atalhos/menu em `/etc/viaunix/ponto-openbox.xml` e auto-respawn).
+  - Ao marcar uma estação como **Ponto** no portal, o `viaunix-agent` (em até 5s ou no próximo boot) cria a conta sem privilégios `viaunix-ponto`, ativa autologin no GDM3 direto na sessão do Ponto (sem exigir login na API nem 2FA), bloqueia troca de TTY (`DontVTSwitch`/`DontZap`), aplica política endurecida do Chrome (`viaunix-kiosk.json`: sem DevTools, sem downloads, sem seletor de arquivos, sem anônimo, navegação travada em `*.jupiter.com.br` + `localhost` para leitor biométrico e câmera/microfone liberados automaticamente para ponto facial) e reinicia o GDM3.
+  - Ao **desativar o Modo Ponto** no portal, o agente remove todas as travas de quiosque, desliga o autologin do GDM3 e reinicia a interface gráfica automaticamente de volta para a tela de login padrão da API ViaUnix.
+  - `viaunix-auth` 1.1.4 isenta permanentemente a conta `viaunix-ponto` da API e do 2FA; `viaunix-base` 1.0.16 garante `openbox` instalado por padrão.
+
 ## [1.2.20] - 2026-12-11
 
 ### Adicionado

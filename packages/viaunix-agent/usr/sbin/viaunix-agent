@@ -22,6 +22,10 @@ try:
     import policy as sec_policy  # noqa: E402
 except Exception:
     sec_policy = None
+try:
+    import kiosk as kiosk_mgr  # noqa: E402
+except Exception:
+    kiosk_mgr = None
 
 CONF_PATH = "/etc/viaunix/provision.conf"
 STATE_DIR = "/var/lib/viaunix-agent"
@@ -755,6 +759,25 @@ def run_command(cfg: dict, token: str, cmd: dict) -> None:
 
 
 _POLICY_SYNC_LOCK = threading.Lock()
+_KIOSK_SYNC_LOCK = threading.Lock()
+
+
+def sync_kiosk_mode(mode: str, url: str) -> None:
+    if kiosk_mgr is None:
+        return
+    if not _KIOSK_SYNC_LOCK.acquire(blocking=False):
+        return
+    try:
+        res = kiosk_mgr.apply_kiosk_state(mode, url)
+        if res.get("changed"):
+            print(
+                f"[viaunix-agent] modo quiosque atualizado: mode={res['mode'] or 'normal'} url={res['url'] or '-'}",
+                flush=True,
+            )
+    except Exception as exc:
+        print(f"[viaunix-agent] erro aplicando modo quiosque: {exc}", file=sys.stderr, flush=True)
+    finally:
+        _KIOSK_SYNC_LOCK.release()
 
 
 def sync_security_policy(cfg: dict, token: str, expected_hash: str) -> None:
@@ -797,6 +820,7 @@ def main() -> None:
         tick += 1
 
         local_policy_hash = sec_policy.read_local_policy_hash() if sec_policy is not None else ""
+        local_kiosk = kiosk_mgr.read_local_kiosk_state() if kiosk_mgr is not None else {"mode": "", "url": ""}
         hb = {
             "hostname": socket.gethostname(),
             "ip_local": get_local_ip(),
@@ -805,6 +829,7 @@ def main() -> None:
             "logged_user": get_logged_user(),
             "os_version": get_os_version(),
             "policy_hash": local_policy_hash,
+            "kiosk_mode": local_kiosk.get("mode", ""),
             "cpu_percent": get_cpu_percent(),
             "mem_percent": get_mem_percent(),
             "disk_percent": get_disk_percent(),
@@ -821,6 +846,15 @@ def main() -> None:
                     args=(cfg, token, exp_policy_hash),
                     daemon=True,
                 ).start()
+            if kiosk_mgr is not None and isinstance(resp.get("kiosk"), dict):
+                des_mode = kiosk_mgr.sanitize_kiosk_mode(resp["kiosk"].get("mode", ""))
+                des_url = kiosk_mgr.sanitize_kiosk_url(resp["kiosk"].get("url", "")) if des_mode == "ponto" else ""
+                if des_mode != local_kiosk.get("mode", "") or des_url != local_kiosk.get("url", ""):
+                    threading.Thread(
+                        target=sync_kiosk_mode,
+                        args=(des_mode, des_url),
+                        daemon=True,
+                    ).start()
             if resp.get("remote_request"):
                 threading.Thread(
                     target=handle_remote_request,

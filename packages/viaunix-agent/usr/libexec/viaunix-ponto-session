@@ -1,0 +1,50 @@
+#!/bin/sh
+# ViaUnix Ponto - Sessao X11 exclusiva do modo quiosque (Openbox travado + auto-respawn).
+export LANG="${LANG:-pt_BR.UTF-8}"
+
+# Mantem a tela sempre ligada (desativa descanso de tela / DPMS)
+if command -v xset >/dev/null 2>&1; then
+    xset s off 2>/dev/null || true
+    xset -dpms 2>/dev/null || true
+    xset s noblank 2>/dev/null || true
+fi
+
+if command -v xsetroot >/dev/null 2>&1; then
+    xsetroot -solid '#081529' 2>/dev/null || true
+fi
+
+# Permite suporte remoto (NavDesk) tambem em estacoes de ponto
+if command -v xhost >/dev/null 2>&1; then
+    xhost +SI:localuser:navdesk >/dev/null 2>&1 || true
+fi
+
+# Gerenciador de janelas minimo sem barra, sem menu e sem atalhos
+if command -v openbox >/dev/null 2>&1; then
+    openbox --config-file /etc/viaunix/ponto-openbox.xml &
+    OB_PID=$!
+    sleep 0.5
+fi
+
+# Aguarda ate 20s pela rede/DNS no boot frio antes de abrir o aplicativo
+URL="https://ponto-v2.jupiter.com.br/"
+if [ -r /etc/viaunix/kiosk.conf ]; then
+    CONF_URL=$(grep -E '^URL=' /etc/viaunix/kiosk.conf | head -n 1 | cut -d= -f2- | tr -d '\r"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    case "$CONF_URL" in
+        http://*|https://*) URL="$CONF_URL" ;;
+    esac
+fi
+HOST=$(printf '%s' "$URL" | sed -E 's|^https?://([^/:]+).*|\1|')
+i=0
+while [ "$i" -lt 20 ]; do
+    if getent hosts "$HOST" >/dev/null 2>&1; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+
+# Watchdog: mantem o aplicativo de Ponto aberto permanentemente; se fechar/travar, reabre em 1s
+while true; do
+    /usr/bin/viaunix-ponto
+    sleep 1
+done

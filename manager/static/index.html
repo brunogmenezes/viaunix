@@ -661,6 +661,8 @@
   .badge.on { background: var(--ok-soft); color: var(--ok); border: 1px solid rgba(34, 197, 94, 0.28); }
   .badge.off { background: var(--err-soft); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.26); }
   .badge.vpn { background: var(--accent-soft); color: var(--accent); border: 1px solid rgba(255, 159, 26, 0.28); }
+  .badge.kiosk { background: rgba(168, 85, 247, 0.16); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.38); }
+  .badge.kiosk.pending { background: rgba(234, 179, 8, 0.14); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.32); }
   .badge.warn { background: var(--warn-soft); color: #facc15; border: 1px solid rgba(234, 179, 8, 0.28); }
   .badge.info { background: var(--blue-soft); color: var(--blue); border: 1px solid rgba(56, 189, 248, 0.28); }
   .pulse { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -1550,6 +1552,7 @@
           <button class="pill" id="fOn" onclick="setFilter('online')">Online</button>
           <button class="pill" id="fOff" onclick="setFilter('offline')">Offline</button>
           <button class="pill" id="fVpn" onclick="setFilter('vpn')">VPN</button>
+          <button class="pill" id="fPonto" onclick="setFilter('ponto')">Ponto</button>
           <button class="pill" id="fOut" onclick="setFilter('outdated')">Desatualizadas</button>
         </div>
 
@@ -2115,6 +2118,7 @@ function setFilter(f) {
   document.getElementById('fOn').classList.toggle('active', f === 'online');
   document.getElementById('fOff').classList.toggle('active', f === 'offline');
   document.getElementById('fVpn').classList.toggle('active', f === 'vpn');
+  document.getElementById('fPonto').classList.toggle('active', f === 'ponto');
   document.getElementById('fOut').classList.toggle('active', f === 'outdated');
   document.getElementById('kpiCardAll').classList.toggle('active', f === 'all');
   document.getElementById('kpiCardOn').classList.toggle('active', f === 'online');
@@ -2368,6 +2372,9 @@ function renderUpdateBar() {
 
   const fOutBtn = document.getElementById('fOut');
   fOutBtn.textContent = outdated.length > 0 ? `Desatualizadas (${outdated.length})` : 'Desatualizadas';
+  const pontoCount = machines.filter(m => m.kiosk_mode === 'ponto').length;
+  const fPontoBtn = document.getElementById('fPonto');
+  if (fPontoBtn) fPontoBtn.textContent = pontoCount > 0 ? `Ponto (${pontoCount})` : 'Ponto';
 
   const canCmd = hasPerm('can_commands');
   const btnAll = document.getElementById('btnUpgradeAll');
@@ -2406,6 +2413,7 @@ function renderMachines() {
     if (statusFilter === 'online' && !m.online) return false;
     if (statusFilter === 'offline' && m.online) return false;
     if (statusFilter === 'vpn' && !(m.online && m.vpn_ip)) return false;
+    if (statusFilter === 'ponto' && m.kiosk_mode !== 'ponto') return false;
     if (statusFilter === 'outdated' && !m.outdated) return false;
     if (groupFilter === 'none' && m.group_id) return false;
     if (groupFilter !== 'all' && groupFilter !== 'none' && String(m.group_id || '') !== groupFilter) return false;
@@ -2432,8 +2440,12 @@ function renderMachines() {
   tbody.innerHTML = filtered.map(m => {
     const ipMain = m.ip_local || m.ip_origem || '';
     const hasAlias = Boolean((m.display_name || '').trim());
-    const userLabel = m.logged_user || '';
-    const userInitial = userLabel ? userLabel[0].toUpperCase() : '?';
+    const isPonto = m.kiosk_mode === 'ponto';
+    const pontoSynced = isPonto && m.kiosk_applied === 'ponto';
+    const userLabel = isPonto && (!m.logged_user || m.logged_user === 'viaunix-ponto')
+      ? 'Quiosque Ponto'
+      : (m.logged_user || '');
+    const userInitial = isPonto ? 'P' : (userLabel ? userLabel[0].toUpperCase() : '?');
     const isUpgrading = m.upgrade_status === 'pending' || m.upgrade_status === 'running';
 
     let verBadgeHtml = '';
@@ -2461,6 +2473,7 @@ function renderMachines() {
       <tr>
         <td>
           <span class="badge ${m.online ? 'on' : 'off'}"><span class="pulse"></span>${m.online ? 'ONLINE' : 'OFFLINE'}</span>
+          ${isPonto ? `<div style="margin-top:5px"><span class="badge kiosk ${pontoSynced ? '' : 'pending'}" style="cursor:pointer" onclick="openKioskModal(${m.id})" title="${pontoSynced ? 'Estação de Ponto ativa (' + esc(m.kiosk_url || 'https://ponto-v2.jupiter.com.br/') + ')' : 'Estação de Ponto configurada — sincronizando com o agente...'}">${pontoSynced ? 'PONTO' : 'PONTO · SYNC'}</span></div>` : ''}
           ${m.vpn_ip ? `<div style="margin-top:5px"><span class="badge vpn" style="cursor:pointer" onclick="copyText('${esc(m.vpn_ip)}','IP VPN')" title="Clique para copiar IP VPN">VPN</span></div>` : ''}
         </td>
         <td>
@@ -2781,6 +2794,82 @@ async function saveAutoUpdateSettings(e) {
   }
 }
 
+function openKioskModal(machineId) {
+  const m = getMachine(machineId);
+  if (!m) return;
+  const isPonto = m.kiosk_mode === 'ponto';
+  const curUrl = m.kiosk_url || 'https://ponto-v2.jupiter.com.br/';
+  const syncedTxt = isPonto
+    ? (m.kiosk_applied === 'ponto' ? '<span class="badge kiosk">ATIVO NA ESTAÇÃO</span>' : '<span class="badge kiosk pending">AGUARDANDO SINCRONIZAÇÃO</span>')
+    : '<span class="badge info">MODO NORMAL (LOGIN API)</span>';
+
+  openModal(`
+    <div class="modal-head">
+      <div>
+        <h3>${ICONS.monitor} Estação de Ponto (Modo Quiosque)</h3>
+        <div class="sub mono" style="margin-top:3px">${esc(m.display_name || m.hostname)} (${esc(m.hostname)})</div>
+      </div>
+      <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 12px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,.55);border:1px solid var(--border)">
+      <span style="font-size:13px;color:var(--muted)">Estado atual:</span>
+      ${syncedTxt}
+    </div>
+
+    <div class="callout" style="margin-bottom:14px">
+      <strong>Como funciona:</strong> no modo <strong>Estação de Ponto</strong>, a máquina inicia direto em tela cheia no aplicativo do Ponto (sem tela de login da API, sem 2FA, sem área de trabalho, sem terminal e sem atalhos de saída). Ao desativar aqui no portal, ela volta automaticamente para a tela de login padrão do ViaUnix.
+    </div>
+
+    <form onsubmit="saveKioskMode(event, ${m.id}, 'ponto')">
+      <label class="field-label" for="kioskUrlInput">URL do Ponto Eletrônico</label>
+      <input id="kioskUrlInput" type="url" required value="${esc(curUrl)}" placeholder="https://ponto-v2.jupiter.com.br/" style="margin-bottom:6px">
+      <div class="sub" style="margin-bottom:14px">
+        ${m.online
+          ? 'A estação está <strong>online</strong>: a alteração será aplicada automaticamente em até 5 segundos (a tela gráfica será reiniciada).'
+          : 'A estação está <strong>offline</strong>: a configuração ficará salva e será aplicada automaticamente assim que ela ligar.'}
+      </div>
+      <div class="modal-footer" style="justify-content:space-between">
+        <div>
+          ${isPonto ? `<button id="disableKioskBtn" type="button" class="danger" onclick="saveKioskMode(null, ${m.id}, '')">Desativar Modo Ponto (voltar login)</button>` : ''}
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="ghost" onclick="closeModal()">Cancelar</button>
+          <button id="enableKioskBtn" type="submit" class="accent">${ICONS.monitor} ${isPonto ? 'Atualizar URL do Ponto' : 'Ativar Estação de Ponto'}</button>
+        </div>
+      </div>
+    </form>
+  `);
+}
+
+async function saveKioskMode(e, machineId, targetMode) {
+  if (e) e.preventDefault();
+  const urlEl = document.getElementById('kioskUrlInput');
+  const url = targetMode === 'ponto' ? ((urlEl && urlEl.value) || 'https://ponto-v2.jupiter.com.br/').trim() : '';
+  const btn1 = document.getElementById('enableKioskBtn');
+  const btn2 = document.getElementById('disableKioskBtn');
+  if (btn1) btn1.disabled = true;
+  if (btn2) btn2.disabled = true;
+  try {
+    await api(`/api/machines/${machineId}/kiosk`, {
+      method: 'PATCH',
+      body: JSON.stringify({ kiosk_mode: targetMode, kiosk_url: url }),
+    });
+    closeModal();
+    toast(
+      targetMode === 'ponto'
+        ? 'Estação definida como Modo Ponto! O agente aplicará a tela cheia em instantes.'
+        : 'Modo Ponto removido! A estação voltará para a tela de login padrão em instantes.',
+      'ok'
+    );
+    await loadMachines(true);
+  } catch (err) {
+    toast(err.message, 'err');
+    if (btn1) btn1.disabled = false;
+    if (btn2) btn2.disabled = false;
+  }
+}
+
 function openForce2faModal(machineId) {
   const m = getMachine(machineId);
   if (!m) return;
@@ -2902,6 +2991,7 @@ function openActionMenu(event, id) {
   items.push(`<button class="dropdown-item" onclick="closeActionMenu();openDetailsModal(${id})">${ICONS.edit} ${hasPerm('can_edit_machines') ? 'Detalhes, Grupo &amp; Apelido' : 'Ver Detalhes'}</button>`);
   if (hasPerm('can_edit_machines')) {
     items.push(`<button class="dropdown-item" onclick="closeActionMenu();openAssignGroupModal(${id})">${ICONS.folder} Mover para Grupo</button>`);
+    items.push(`<button class="dropdown-item" onclick="closeActionMenu();openKioskModal(${id})">${ICONS.monitor} ${m.kiosk_mode === 'ponto' ? 'Modo Ponto (Ativo ✓)' : 'Definir como Estação de Ponto'}</button>`);
   }
   items.push(`<button class="dropdown-item" onclick="closeActionMenu();openSecurityScope('machine', ${id})">${ICONS.shield} Política de Segurança</button>`);
   if (hasPerm('can_shell')) {

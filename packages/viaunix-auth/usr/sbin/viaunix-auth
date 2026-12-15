@@ -252,7 +252,7 @@ def main() -> int:
         return 1
 
     local_only = {u.strip() for u in cfg.get("LOCAL_ONLY_USERS", "root").split(",") if u.strip()}
-    if user in local_only or user.startswith("adm-"):
+    if user in local_only or user in totp.KIOSK_USERS or user.startswith("adm-"):
         return 1
 
     # Contas de sistema (UID < 1000) nunca consultam a API

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=ViaUnix Ponto (Quiosque)
+Comment=Sessao exclusiva em tela cheia para o aplicativo de Ponto Eletronico
+Exec=/usr/libexec/viaunix-ponto-session
+Type=Application
+DesktopNames=ViaUnix-Ponto

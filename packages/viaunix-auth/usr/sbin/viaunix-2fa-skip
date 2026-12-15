@@ -37,9 +37,9 @@ def main() -> int:
     if not totp.valid_username(user):
         return 0
 
-    # Contas locais / suporte TI (root, adm-*, UID < 1000) nunca passam por 2FA
+    # Contas locais / suporte TI / quiosque (root, adm-*, viaunix-ponto, UID < 1000) nunca passam por 2FA
     local_only = {u.strip() for u in cfg.get("LOCAL_ONLY_USERS", "root").split(",") if u.strip()}
-    if user in local_only or user.startswith("adm-"):
+    if user in local_only or user in totp.KIOSK_USERS or user.startswith("adm-"):
         return 0
     try:
         if pwd.getpwnam(user).pw_uid < 1000:

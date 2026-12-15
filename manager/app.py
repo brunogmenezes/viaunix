@@ -222,6 +222,9 @@ def init_db() -> None:
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS notes TEXT NOT NULL DEFAULT '';
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS group_id INTEGER REFERENCES machine_groups(id) ON DELETE RESTRICT;
                 ALTER TABLE machines ADD COLUMN IF NOT EXISTS policy_hash TEXT NOT NULL DEFAULT '';
+                ALTER TABLE machines ADD COLUMN IF NOT EXISTS kiosk_mode TEXT NOT NULL DEFAULT '';
+                ALTER TABLE machines ADD COLUMN IF NOT EXISTS kiosk_url TEXT NOT NULL DEFAULT '';
+                ALTER TABLE machines ADD COLUMN IF NOT EXISTS kiosk_applied TEXT NOT NULL DEFAULT '';
 
                 CREATE TABLE IF NOT EXISTS commands (
                     id SERIAL PRIMARY KEY,
@@ -769,6 +772,9 @@ class AgentRegisterBody(BaseModel):
     serial: str = ""
 
 
+DEFAULT_PONTO_URL = "https://ponto-v2.jupiter.com.br/"
+
+
 class HeartbeatBody(BaseModel):
     hostname: str = ""
     ip_local: str = ""
@@ -777,10 +783,16 @@ class HeartbeatBody(BaseModel):
     logged_user: str = ""
     os_version: str = ""
     policy_hash: str = ""
+    kiosk_mode: str = ""
     cpu_percent: Optional[float] = None
     mem_percent: Optional[float] = None
     disk_percent: Optional[float] = None
     uptime_sec: Optional[int] = None
+
+
+class KioskUpdateBody(BaseModel):
+    kiosk_mode: str = ""
+    kiosk_url: str = ""
 
 
 class CommandCreateBody(BaseModel):
@@ -1039,7 +1051,10 @@ def agent_register(body: AgentRegisterBody, request: Request, x_viaunix_token: s
 def get_machine_by_agent_token(cur, token: str):
     if not token:
         raise HTTPException(status_code=403, detail="missing_agent_token")
-    cur.execute("SELECT id, hostname, usuario, group_id FROM machines WHERE agent_token_hash=%s", (sha256_hex(token),))
+    cur.execute(
+        "SELECT id, hostname, usuario, group_id, kiosk_mode, kiosk_url FROM machines WHERE agent_token_hash=%s",
+        (sha256_hex(token),),
+    )
     row = cur.fetchone()
     if not row:
         raise HTTPException(status_code=403, detail="invalid_agent_token")
@@ -1107,6 +1122,7 @@ def agent_heartbeat(body: HeartbeatBody, request: Request, x_agent_token: str = 
                     rustdesk_id=COALESCE(NULLIF(%s,''), rustdesk_id),
                     logged_user=%s, os_version=%s,
                     policy_hash=COALESCE(NULLIF(%s,''), policy_hash),
+                    kiosk_applied=%s,
                     cpu_percent=%s, mem_percent=%s, disk_percent=%s, uptime_sec=%s,
                     last_seen=NOW()
                 WHERE id=%s
@@ -1119,6 +1135,7 @@ def agent_heartbeat(body: HeartbeatBody, request: Request, x_agent_token: str = 
                     body.logged_user[:64],
                     body.os_version[:128],
                     body.policy_hash[:64],
+                    ("ponto" if (body.kiosk_mode or "").strip().lower() == "ponto" else ""),
                     body.cpu_percent,
                     body.mem_percent,
                     body.disk_percent,
@@ -1180,8 +1197,16 @@ def agent_heartbeat(body: HeartbeatBody, request: Request, x_agent_token: str = 
                 }
 
             _eff, _src, expected_policy_hash = resolve_machine_policy(cur, m["id"], m.get("group_id"))
+            k_mode = "ponto" if (m.get("kiosk_mode") or "").strip().lower() == "ponto" else ""
+            k_url = ((m.get("kiosk_url") or "").strip() or DEFAULT_PONTO_URL) if k_mode == "ponto" else ""
 
-    return {"ok": True, "command": cmd_payload, "remote_request": remote_payload, "policy_hash": expected_policy_hash}
+    return {
+        "ok": True,
+        "command": cmd_payload,
+        "remote_request": remote_payload,
+        "policy_hash": expected_policy_hash,
+        "kiosk": {"mode": k_mode, "url": k_url},
+    }
 
 
 @app.get("/api/agent/policy")
@@ -1677,7 +1702,8 @@ def list_machines(user: dict = Depends(require_user)):
                        COALESCE(g.color, '') AS group_color,
                        m.usuario, m.mac, m.serial,
                        m.ip_origem, m.ip_local, m.vpn_ip, m.rustdesk_id, m.logged_user,
-                       m.os_version, m.cpu_percent, m.mem_percent, m.disk_percent,
+                       m.os_version, m.kiosk_mode, m.kiosk_url, m.kiosk_applied,
+                       m.cpu_percent, m.mem_percent, m.disk_percent,
                        m.uptime_sec, m.last_seen, m.instalado_em, m.created_at
                 FROM machines m
                 LEFT JOIN machine_groups g ON g.id = m.group_id
@@ -1834,6 +1860,53 @@ def update_machine(machine_id: int, body: MachineUpdateBody, request: Request, u
         "notes": new_notes,
         "group_id": new_group_id,
         "group_name": group_name,
+    }
+
+
+@app.patch("/api/machines/{machine_id}/kiosk")
+def update_machine_kiosk(
+    machine_id: int,
+    body: KioskUpdateBody,
+    request: Request,
+    user: dict = Depends(require_perm("can_edit_machines")),
+):
+    admin = user["username"]
+    mode = (body.kiosk_mode or "").strip().lower()
+    if mode not in ("", "ponto"):
+        raise HTTPException(status_code=400, detail="Modo quiosque inválido (use 'ponto' ou vazio).")
+
+    url = ""
+    if mode == "ponto":
+        raw_url = (body.kiosk_url or "").strip() or DEFAULT_PONTO_URL
+        if not (raw_url.startswith("https://") or raw_url.startswith("http://")) or len(raw_url) > 512:
+            raise HTTPException(status_code=400, detail="URL do Ponto inválida (use https://...).")
+        url = raw_url
+
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute("SELECT id, hostname, kiosk_mode, kiosk_url FROM machines WHERE id=%s", (machine_id,))
+            m = cur.fetchone()
+            if not m:
+                raise HTTPException(status_code=404, detail="Maquina nao encontrada")
+
+            cur.execute(
+                "UPDATE machines SET kiosk_mode=%s, kiosk_url=%s WHERE id=%s",
+                (mode, url, machine_id),
+            )
+            add_audit(
+                cur,
+                admin,
+                "enable_kiosk_ponto" if mode == "ponto" else "disable_kiosk_ponto",
+                m["hostname"],
+                client_ip(request),
+                f"url={url}" if mode == "ponto" else "retornado para tela de login padrao",
+            )
+    return {
+        "ok": True,
+        "id": machine_id,
+        "hostname": m["hostname"],
+        "kiosk_mode": mode,
+        "kiosk_url": url,
     }
 
 

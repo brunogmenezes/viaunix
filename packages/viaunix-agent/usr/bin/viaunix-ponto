@@ -1,0 +1,54 @@
+#!/bin/sh
+# ViaUnix Ponto - Aplicativo dedicado em modo quiosque (tela cheia travada).
+set -e
+
+URL="https://ponto-v2.jupiter.com.br/"
+if [ -r /etc/viaunix/kiosk.conf ]; then
+    CONF_URL=$(grep -E '^URL=' /etc/viaunix/kiosk.conf | head -n 1 | cut -d= -f2- | tr -d '\r"' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+    case "$CONF_URL" in
+        http://*|https://*) URL="$CONF_URL" ;;
+    esac
+fi
+
+PROFILE_DIR="${HOME:-/tmp}/.config/viaunix-ponto-chrome"
+mkdir -p "$PROFILE_DIR/Default"
+
+# Evita alerta "Restaurar paginas?" apos queda de energia ou reinicio forcado
+PREFS="$PROFILE_DIR/Default/Preferences"
+if [ -f "$PREFS" ]; then
+    sed -i 's/"exited_cleanly":false/"exited_cleanly":true/g; s/"exit_type":"Crashed"/"exit_type":"Normal"/g' "$PREFS" 2>/dev/null || true
+fi
+
+CHROME=""
+for bin in /usr/bin/google-chrome-stable /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser; do
+    if [ -x "$bin" ]; then
+        CHROME="$bin"
+        break
+    fi
+done
+
+if [ -z "$CHROME" ]; then
+    echo "ERRO: Google Chrome nao encontrado para iniciar ViaUnix Ponto." >&2
+    sleep 5
+    exit 1
+fi
+
+exec "$CHROME" \
+    --kiosk \
+    --app="$URL" \
+    --user-data-dir="$PROFILE_DIR" \
+    --no-first-run \
+    --no-default-browser-check \
+    --disable-translate \
+    --disable-infobars \
+    --disable-pinch \
+    --overscroll-history-navigation=0 \
+    --disable-session-crashed-bubble \
+    --noerrdialogs \
+    --disable-extensions \
+    --disable-component-extensions-with-background-pages \
+    --disable-features=Translate,TranslateUI,MediaRouter \
+    --autoplay-policy=no-user-gesture-required \
+    --check-for-update-interval=31536000 \
+    --password-store=basic \
+    --start-fullscreen
