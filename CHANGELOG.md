@@ -5,6 +5,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Melhorado
+- `viaunix-agent` 1.3.7 + `manager/static/index.html`: acesso remoto (noVNC) em estações no **Modo Ponto (Quiosque)** agora é **autorizado automaticamente** sem exibir janela de confirmação nem barra de encerramento na tela do quiosque (detectando diretamente a sessão X11 do `openbox` de `viaunix-ponto`, mantendo senha efêmera única e auditoria completa no Manager).
+
 ### Corrigido
 - `viaunix-agent` 1.3.6: ajusta o handshake `EIO=3` no bridge local do Ponto (`ponto_bridge.py`) para o padrão oficial do Socket.IO v2 (`0{handshake}` no 1º `GET` e entrega de `40` + `info_servico` no 2º `GET ?sid=...`), trata `BrokenPipeError` silenciosamente nos reloads e registra no log quando `info_servico` é entregue ao navegador.
 - `viaunix-agent` 1.3.5: adiciona suporte completo a **Engine.IO v3 (`EIO=3`)** (além de `EIO=4`) e escuta dual-stack em **`127.0.0.1:60` e `[::1]:60`** no bridge local do Ponto (`/usr/lib/viaunix-agent/ponto_bridge.py`), compatível com o cliente `socket.io-client` v2 do portal `https://ponto-v2.jupiter.com.br/`.

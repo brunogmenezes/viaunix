@@ -3826,20 +3826,22 @@ async function runShellCommand(e, id) {
 function openRemoteModal(id) {
   const m = getMachine(id);
   if (!m) return;
+  const isKiosk = m.kiosk_mode === 'ponto';
   openModal(`
     <div class="modal-head">
-      <h3>${ICONS.monitor} Solicitar Acesso Remoto — ${esc(m.display_name || m.hostname)}</h3>
+      <h3>${ICONS.monitor} ${isKiosk ? 'Acesso Remoto Direto (Quiosque Ponto)' : 'Solicitar Acesso Remoto'} — ${esc(m.display_name || m.hostname)}</h3>
       <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
     </div>
     <p class="sub" style="font-size:13px;line-height:1.55;margin-top:0">
-      Uma janela será exibida na tela de <strong>${esc(m.logged_user || m.hostname)}</strong> mostrando seu nome e o motivo abaixo.
-      O acesso só é liberado se o colaborador clicar em <strong>Autorizar</strong> (com senha temporária única e auditoria completa).
+      ${isKiosk
+        ? 'Esta estação está em <strong>Modo Ponto (Quiosque)</strong>: o acesso remoto será <strong>autorizado automaticamente</strong> sem exigir confirmação na tela da estação (com senha temporária única e registro completo em auditoria).'
+        : `Uma janela será exibida na tela de <strong>${esc(m.logged_user || m.hostname)}</strong> mostrando seu nome e o motivo abaixo. O acesso só é liberado se o colaborador clicar em <strong>Autorizar</strong> (com senha temporária única e auditoria completa).`}
     </p>
     <label for="remoteReason">Motivo do atendimento / número do chamado</label>
-    <input id="remoteReason" placeholder="Ex: Chamado #4821 — Configurar impressora / VPN" autofocus onkeydown="if(event.key==='Enter')submitRemoteRequest(${id})">
+    <input id="remoteReason" value="${isKiosk ? 'Manutenção Quiosque Ponto' : ''}" placeholder="Ex: Chamado #4821 — Configurar impressora / VPN" autofocus onkeydown="if(event.key==='Enter')submitRemoteRequest(${id})">
     <div class="modal-footer">
       <button class="ghost" onclick="closeModal()">Cancelar</button>
-      <button class="ok" id="btnSendRemote" onclick="submitRemoteRequest(${id})">Enviar solicitação</button>
+      <button class="ok" id="btnSendRemote" onclick="submitRemoteRequest(${id})">${isKiosk ? 'Conectar agora' : 'Enviar solicitação'}</button>
     </div>
   `);
 }
@@ -3847,28 +3849,31 @@ function openRemoteModal(id) {
 async function submitRemoteRequest(id) {
   const m = getMachine(id);
   const hostname = m ? m.hostname : ('#' + id);
+  const isKiosk = Boolean(m && m.kiosk_mode === 'ponto');
   const reason = (document.getElementById('remoteReason').value || '').trim();
   if (!reason) { toast('Informe o motivo do suporte.', 'warn'); return; }
   const btn = document.getElementById('btnSendRemote');
   btn.disabled = true;
   try {
     const d = await api(`/api/machines/${id}/remote/request`, { method: 'POST', body: JSON.stringify({ reason }) });
-    watchRemoteSession(d.session_id, hostname);
+    watchRemoteSession(d.session_id, hostname, isKiosk);
   } catch (err) {
     toast(err.message, 'err');
     btn.disabled = false;
   }
 }
 
-function watchRemoteSession(sid, hostname) {
+function watchRemoteSession(sid, hostname, isKiosk = false) {
   openModal(`
     <div class="modal-head">
-      <h3>Aguardando autorização — ${esc(hostname)}</h3>
+      <h3>${isKiosk ? 'Conectando ao quiosque' : 'Aguardando autorização'} — ${esc(hostname)}</h3>
       <button class="modal-close" onclick="closeModal()" aria-label="Fechar">×</button>
     </div>
     <div style="display:flex;align-items:center;gap:12px;margin:18px 0">
       <span class="spinner"></span>
-      <span>Solicitação #${sid} enviada. Aguardando o colaborador clicar em <strong>Autorizar</strong> na estação (até 90s)...</span>
+      <span>${isKiosk
+        ? `Sessão #${sid} iniciada. Conectando automaticamente ao Quiosque Ponto (sem confirmação local)...`
+        : `Solicitação #${sid} enviada. Aguardando o colaborador clicar em <strong>Autorizar</strong> na estação (até 90s)...`}</span>
     </div>
     <div class="modal-footer">
       <button class="ghost" onclick="closeModal()">Fechar</button>

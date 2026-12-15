@@ -358,14 +358,14 @@ def find_xauthority(uid: int, user: str, home_dir: str, disp: str, current: str 
 
 
 def find_graphical_session() -> tuple[str, int, dict]:
-    """Localiza o usuario logado no GNOME e extrai o ambiente grafico real do gnome-shell."""
+    """Localiza o usuario logado no GNOME ou Openbox (Quiosque Ponto) e extrai o ambiente grafico."""
     keep_keys = ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR")
 
-    # 1. Metodo mais confiavel: ler /proc/<pid>/environ do gnome-shell do usuario logado
+    # 1. Metodo mais confiavel: ler /proc/<pid>/environ do gnome-shell ou openbox do usuario logado
     for pid_dir in glob.glob("/proc/[0-9]*"):
         try:
             comm = open(os.path.join(pid_dir, "comm"), "r", encoding="utf-8").read().strip()
-            if comm != "gnome-shell":
+            if comm not in ("gnome-shell", "openbox"):
                 continue
             uid = os.stat(pid_dir).st_uid
             if uid < 1000:
@@ -476,24 +476,31 @@ def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
         post_json(respond_url, {"approved": False, "station_user": "", "detail": "nenhum usuario logado na tela"}, hdr)
         return
 
-    try:
-        # Passa as variaveis via /usr/bin/env APOS o runuser (runuser limpa DISPLAY/XAUTHORITY por padrao)
-        env_args = [f"{k}={v}" for k, v in env.items()]
-        res = subprocess.run(
-            ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env"] + env_args + ["/usr/libexec/viaunix-remote-prompt", operator, reason],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=70,
-        )
-        approved = (res.returncode == 0)
-        err_lines = [l.strip() for l in (res.stderr or "").splitlines() if l.strip()]
-        err_tail = " | ".join(err_lines[-2:]) if err_lines else ""
-        if err_tail:
-            print(f"[viaunix-agent] prompt stderr ({user}): {err_tail}", file=sys.stderr, flush=True)
-    except Exception as exc:
-        post_json(respond_url, {"approved": False, "station_user": user, "detail": f"erro prompt: {exc}"}, hdr)
-        return
+    is_kiosk = (kiosk_mgr is not None and kiosk_mgr.is_kiosk_active()) or user == "viaunix-ponto"
+    err_tail = ""
+    if is_kiosk:
+        # Estacao em modo Quiosque Ponto: acesso remoto direto sem exigir aprovacao local na tela
+        approved = True
+        print(f"[viaunix-agent] acesso remoto #{sid} aprovado automaticamente (Modo Quiosque Ponto) para {operator}", flush=True)
+    else:
+        try:
+            # Passa as variaveis via /usr/bin/env APOS o runuser (runuser limpa DISPLAY/XAUTHORITY por padrao)
+            env_args = [f"{k}={v}" for k, v in env.items()]
+            res = subprocess.run(
+                ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env"] + env_args + ["/usr/libexec/viaunix-remote-prompt", operator, reason],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=70,
+            )
+            approved = (res.returncode == 0)
+            err_lines = [l.strip() for l in (res.stderr or "").splitlines() if l.strip()]
+            err_tail = " | ".join(err_lines[-2:]) if err_lines else ""
+            if err_tail:
+                print(f"[viaunix-agent] prompt stderr ({user}): {err_tail}", file=sys.stderr, flush=True)
+        except Exception as exc:
+            post_json(respond_url, {"approved": False, "station_user": user, "detail": f"erro prompt: {exc}"}, hdr)
+            return
 
     if not approved:
         detail = f"recusado ou expirado ({err_tail[:140]})" if err_tail else "recusado ou expirado"
@@ -586,7 +593,7 @@ def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
             "station_user": user,
             "rustdesk_id": "",
             "otp": otp,
-            "detail": "autorizado pelo usuario (noVNC)",
+            "detail": "autorizado automaticamente (Quiosque Ponto / noVNC)" if is_kiosk else "autorizado pelo usuario (noVNC)",
             "monitors": monitors,
         },
         hdr,
@@ -596,8 +603,9 @@ def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
     ws_url = f"{ws_base}/ws/vnc/agent/{sid}"
 
     # Exibe barra persistente no topo da tela do colaborador mostrando quem esta acessando
+    # (ocultada no Modo Quiosque Ponto para nao permitir encerramento acidental por terceiros)
     banner_proc = None
-    if os.path.isfile("/usr/libexec/viaunix-remote-banner"):
+    if not is_kiosk and os.path.isfile("/usr/libexec/viaunix-remote-banner"):
         try:
             banner_cmd = [
                 "/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env",
