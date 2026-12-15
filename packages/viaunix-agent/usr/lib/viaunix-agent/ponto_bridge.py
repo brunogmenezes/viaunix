@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Bridge local Socket.IO v4 (Engine.IO v4) em 127.0.0.1:60 para o Ponto Eletronico.
+"""Bridge local Socket.IO (EIO=3 e EIO=4) em localhost:60 para o Ponto Eletronico.
 
-O portal https://ponto-v2.jupiter.com.br/ conecta via Socket.IO em http://localhost:60
+O portal https://ponto-v2.jupiter.com.br/ conecta via Socket.IO (EIO=3) em http://localhost:60
 para receber o evento 'info_servico' com {mac, motherboard_id, driver_status},
 gravando o cookie 'device_mac' e identificando a estacao nas batidas de ponto facial.
 
-- Escuta apenas em 127.0.0.1:60 (nunca exposto na rede) e somente no modo 'ponto'.
+- Escuta apenas em loopback local (127.0.0.1:60 e ::1:60) e somente no modo 'ponto'.
 - Se a porta 60 ja estiver em uso por um driver fisico de leitor biometrico, nao interfere.
 """
 
 import glob
 import http.server
 import json
-import os
 import queue
 import secrets
 import socket
@@ -21,7 +20,6 @@ import threading
 import time
 import urllib.parse
 
-BRIDGE_HOST = "127.0.0.1"
 BRIDGE_PORT = 60
 VIRTUAL_IFACE_PREFIXES = ("lo", "tun", "tap", "wg", "docker", "br-", "veth", "virbr", "ppp", "tailscale")
 GENERIC_SERIALS = {"", "none", "default string", "to be filled by o.e.m.", "not specified", "0", "n/a"}
@@ -41,7 +39,6 @@ def get_primary_mac() -> str:
             pass
         return ""
 
-    # 1. Interface da rota padrao
     try:
         out = subprocess.check_output(["/usr/sbin/ip", "route", "show", "default"], stderr=subprocess.DEVNULL, text=True, timeout=3)
         for line in out.splitlines():
@@ -55,7 +52,6 @@ def get_primary_mac() -> str:
     except Exception:
         pass
 
-    # 2. Fallback: primeira interface fisica em /sys/class/net
     for path in sorted(glob.glob("/sys/class/net/*/address")):
         iface = path.split("/")[-2]
         mac = _read_iface_mac(iface)
@@ -89,45 +85,96 @@ def get_device_info() -> dict:
     }
 
 
+def encode_eio_payload(packets: list[str], eio: int) -> str:
+    if eio <= 3:
+        # Engine.IO v3 string framing: "<len>:<packet>"
+        return "".join(f"{len(p)}:{p}" for p in packets)
+    # Engine.IO v4 framing: RS (\x1e) separated
+    return "\x1e".join(packets)
+
+
+def decode_eio_payload(body: str, eio: int) -> list[str]:
+    if not body:
+        return []
+    if eio > 3:
+        return [p for p in body.split("\x1e") if p]
+    # Engine.IO v3 string framing: "<len>:<packet><len>:<packet>..."
+    packets: list[str] = []
+    i = 0
+    n = len(body)
+    while i < n:
+        colon = body.find(":", i)
+        if colon < 0:
+            break
+        len_str = body[i:colon]
+        if not len_str.isdigit():
+            break
+        plen = int(len_str)
+        start = colon + 1
+        end = start + plen
+        packets.append(body[start:end])
+        i = end
+    return packets
+
+
 class _Session:
-    def __init__(self, sid: str):
+    def __init__(self, sid: str, eio: int):
         self.sid = sid
+        self.eio = eio
         self.ns_sid = secrets.token_urlsafe(12)
         self.outbox: queue.Queue[str] = queue.Queue()
         self.last_seen = time.time()
 
 
-class _BridgeServer(http.server.ThreadingHTTPServer):
-    allow_reuse_address = True
-    daemon_threads = True
-
-    def __init__(self, server_address, handler_cls, info_provider=get_device_info):
-        super().__init__(server_address, handler_cls)
+class _SessionStore:
+    def __init__(self, info_provider=get_device_info):
         self.info_provider = info_provider
         self.sessions: dict[str, _Session] = {}
-        self.sessions_lock = threading.Lock()
+        self.lock = threading.Lock()
 
-    def prune_sessions(self) -> None:
+    def prune(self) -> None:
         now = time.time()
-        with self.sessions_lock:
+        with self.lock:
             expired = [sid for sid, s in self.sessions.items() if (now - s.last_seen) > 90]
             for sid in expired:
                 self.sessions.pop(sid, None)
 
-    def create_session(self) -> _Session:
-        self.prune_sessions()
+    def create(self, eio: int) -> _Session:
+        self.prune()
         sid = secrets.token_urlsafe(15)
-        sess = _Session(sid)
-        with self.sessions_lock:
+        sess = _Session(sid, eio=eio)
+        with self.lock:
             self.sessions[sid] = sess
         return sess
 
-    def get_session(self, sid: str):
-        with self.sessions_lock:
+    def get(self, sid: str):
+        with self.lock:
             sess = self.sessions.get(sid)
             if sess:
                 sess.last_seen = time.time()
             return sess
+
+    def remove(self, sid: str) -> None:
+        with self.lock:
+            self.sessions.pop(sid, None)
+
+
+class _BridgeHTTPServer(http.server.ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+    def __init__(self, server_address, handler_cls, store: _SessionStore, ipv6: bool = False):
+        self.address_family = socket.AF_INET6 if ipv6 else socket.AF_INET
+        self.store = store
+        super().__init__(server_address, handler_cls)
+
+    def server_bind(self):
+        if self.address_family == socket.AF_INET6:
+            try:
+                self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            except OSError:
+                pass
+        super().server_bind()
 
 
 class _SocketIOHandler(http.server.BaseHTTPRequestHandler):
@@ -166,7 +213,7 @@ class _SocketIOHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path in ("/", "/health", "/info"):
-            self._send_text(200, json.dumps(self.server.info_provider()), "application/json; charset=UTF-8")
+            self._send_text(200, json.dumps(self.server.store.info_provider()), "application/json; charset=UTF-8")
             return
 
         if not parsed.path.startswith("/socket.io"):
@@ -175,20 +222,28 @@ class _SocketIOHandler(http.server.BaseHTTPRequestHandler):
 
         qs = urllib.parse.parse_qs(parsed.query)
         sid = (qs.get("sid") or [""])[0]
+        eio_raw = (qs.get("EIO") or ["4"])[0]
+        eio = 3 if eio_raw == "3" else 4
 
         if not sid:
-            sess = self.server.create_session()
-            handshake = json.dumps({
+            sess = self.server.store.create(eio=eio)
+            handshake = "0" + json.dumps({
                 "sid": sess.sid,
                 "upgrades": [],
                 "pingInterval": 25000,
                 "pingTimeout": 20000,
                 "maxPayload": 1000000,
-            }, separators=(",", ":"))
-            self._send_text(200, "0" + handshake)
+            }, separators=(",", ":"), ensure_ascii=True)
+            if eio <= 3:
+                # Socket.IO v2 (EIO=3): servidor ja envia CONNECT (40) e info_servico logo na abertura
+                info = self.server.store.info_provider()
+                ev_pkt = "42" + json.dumps(["info_servico", info], separators=(",", ":"), ensure_ascii=True)
+                self._send_text(200, encode_eio_payload([handshake, "40", ev_pkt], eio=3))
+            else:
+                self._send_text(200, encode_eio_payload([handshake], eio=4))
             return
 
-        sess = self.server.get_session(sid)
+        sess = self.server.store.get(sid)
         if sess is None:
             self._send_text(400, json.dumps({"code": 1, "message": "Session ID unknown"}), "application/json")
             return
@@ -203,11 +258,11 @@ class _SocketIOHandler(http.server.BaseHTTPRequestHandler):
                 except queue.Empty:
                     break
         except queue.Empty:
-            # Engine.IO v4 PING para manter o polling vivo sem desconectar
-            packets.append("2")
+            # EIO=3 usa NOOP (6) quando ocioso (cliente envia ping); EIO=4 servidor envia PING (2)
+            packets.append("6" if sess.eio <= 3 else "2")
 
         sess.last_seen = time.time()
-        self._send_text(200, "\x1e".join(packets))
+        self._send_text(200, encode_eio_payload(packets, eio=sess.eio))
 
     def do_POST(self) -> None:  # noqa: N802
         parsed = urllib.parse.urlparse(self.path)
@@ -217,7 +272,7 @@ class _SocketIOHandler(http.server.BaseHTTPRequestHandler):
 
         qs = urllib.parse.parse_qs(parsed.query)
         sid = (qs.get("sid") or [""])[0]
-        sess = self.server.get_session(sid)
+        sess = self.server.store.get(sid)
         if sess is None:
             self._send_text(400, json.dumps({"code": 1, "message": "Session ID unknown"}), "application/json")
             return
@@ -225,63 +280,78 @@ class _SocketIOHandler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or "0")
         body = self.rfile.read(min(length, 65536)).decode("utf-8", errors="replace") if length > 0 else ""
 
-        for pkt in body.split("\x1e"):
-            if not pkt:
-                continue
-            if pkt.startswith("40"):
-                # Socket.IO CONNECT no namespace padrao -> responde CONNECT ACK + evento info_servico
-                sess.outbox.put("40" + json.dumps({"sid": sess.ns_sid}, separators=(",", ":")))
-                info = self.server.info_provider()
-                sess.outbox.put("42" + json.dumps(["info_servico", info], separators=(",", ":")))
+        for pkt in decode_eio_payload(body, eio=sess.eio):
+            if pkt == "2" and sess.eio <= 3:
+                # EIO=3 cliente mandou PING -> responde PONG (3)
+                sess.outbox.put("3")
+            elif pkt.startswith("40"):
+                # EIO=4 cliente pediu CONNECT -> responde CONNECT ACK + info_servico
+                if sess.eio > 3:
+                    sess.outbox.put("40" + json.dumps({"sid": sess.ns_sid}, separators=(",", ":"), ensure_ascii=True))
+                else:
+                    sess.outbox.put("40")
+                info = self.server.store.info_provider()
+                sess.outbox.put("42" + json.dumps(["info_servico", info], separators=(",", ":"), ensure_ascii=True))
             elif pkt.startswith("42"):
                 try:
                     ev = json.loads(pkt[2:])
                     if isinstance(ev, list) and ev and ev[0] == "obter_biometria":
                         sess.outbox.put("42" + json.dumps([
                             "obter_biometria",
-                            {"success": False, "message": "Leitor biométrico não conectado nesta estação."},
-                        ], separators=(",", ":")))
+                            {"success": False, "message": "Leitor biometrico nao conectado nesta estacao."},
+                        ], separators=(",", ":"), ensure_ascii=True))
                 except ValueError:
                     pass
             elif pkt == "1":
-                with self.server.sessions_lock:
-                    self.server.sessions.pop(sid, None)
+                self.server.store.remove(sid)
 
         self._send_text(200, "ok", "text/html; charset=UTF-8")
 
 
 _SERVER_LOCK = threading.Lock()
-_SERVER_INSTANCE: _BridgeServer | None = None
-_SERVER_THREAD: threading.Thread | None = None
+_SERVERS: list[_BridgeHTTPServer] = []
 
 
-def start_bridge(host: str = BRIDGE_HOST, port: int = BRIDGE_PORT, info_provider=get_device_info) -> bool:
-    """Inicia o bridge local em 127.0.0.1:60 (idempotente). Retorna False se a porta ja estiver ocupada."""
-    global _SERVER_INSTANCE, _SERVER_THREAD
+def start_bridge(port: int = BRIDGE_PORT, info_provider=get_device_info) -> bool:
+    """Inicia o bridge local em 127.0.0.1:<port> e ::1:<port> (idempotente)."""
+    global _SERVERS
     with _SERVER_LOCK:
-        if _SERVER_INSTANCE is not None:
+        if _SERVERS:
             return True
+        store = _SessionStore(info_provider=info_provider)
+        started: list[_BridgeHTTPServer] = []
+
+        # 1. IPv4 loopback (obrigatorio)
         try:
-            srv = _BridgeServer((host, port), _SocketIOHandler, info_provider=info_provider)
+            srv4 = _BridgeHTTPServer(("127.0.0.1", port), _SocketIOHandler, store=store, ipv6=False)
+            started.append(srv4)
+            bound_port = srv4.server_address[1]
         except OSError as exc:
-            print(f"[viaunix-agent] ponto_bridge: porta {host}:{port} indisponivel ({exc}) — mantendo servico existente.", flush=True)
+            print(f"[viaunix-agent] ponto_bridge: porta 127.0.0.1:{port} indisponivel ({exc}) — mantendo servico existente.", flush=True)
             return False
-        t = threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True)
-        t.start()
-        _SERVER_INSTANCE = srv
-        _SERVER_THREAD = t
+
+        # 2. IPv6 loopback ::1 (melhor esforco para evitar ERR_CONNECTION_REFUSED no Chrome quando localhost resolve ::1)
+        try:
+            srv6 = _BridgeHTTPServer(("::1", bound_port), _SocketIOHandler, store=store, ipv6=True)
+            started.append(srv6)
+        except OSError:
+            pass
+
+        for srv in started:
+            threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True).start()
+        _SERVERS = started
         info = info_provider()
-        print(f"[viaunix-agent] ponto_bridge ativo em http://{host}:{port} (MAC={info.get('mac') or '-'})", flush=True)
+        addrs = ", ".join(f"{s.server_address[0]}:{s.server_address[1]}" for s in started)
+        print(f"[viaunix-agent] ponto_bridge ativo em {addrs} (MAC={info.get('mac') or '-'})", flush=True)
         return True
 
 
 def stop_bridge() -> None:
-    global _SERVER_INSTANCE, _SERVER_THREAD
+    global _SERVERS
     with _SERVER_LOCK:
-        srv = _SERVER_INSTANCE
-        _SERVER_INSTANCE = None
-        _SERVER_THREAD = None
-    if srv is not None:
+        srvs = list(_SERVERS)
+        _SERVERS = []
+    for srv in srvs:
         try:
             srv.shutdown()
             srv.server_close()
