@@ -6,6 +6,7 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 ## [Não lançado]
 
 ### Corrigido
+- `viaunix-agent` 1.3.6: ajusta o handshake `EIO=3` no bridge local do Ponto (`ponto_bridge.py`) para o padrão oficial do Socket.IO v2 (`0{handshake}` no 1º `GET` e entrega de `40` + `info_servico` no 2º `GET ?sid=...`), trata `BrokenPipeError` silenciosamente nos reloads e registra no log quando `info_servico` é entregue ao navegador.
 - `viaunix-agent` 1.3.5: adiciona suporte completo a **Engine.IO v3 (`EIO=3`)** (além de `EIO=4`) e escuta dual-stack em **`127.0.0.1:60` e `[::1]:60`** no bridge local do Ponto (`/usr/lib/viaunix-agent/ponto_bridge.py`), compatível com o cliente `socket.io-client` v2 do portal `https://ponto-v2.jupiter.com.br/`.
 - `viaunix-agent` 1.3.4: adiciona bridge local Socket.IO v4 em `127.0.0.1:60` (`/usr/lib/viaunix-agent/ponto_bridge.py`, ativo apenas no modo **Estação de Ponto** e sem conflitar caso já exista driver físico na porta 60) enviando o evento `info_servico` com o **MAC real da placa de rede** e `motherboard_id` da estação para o portal `https://ponto-v2.jupiter.com.br/` (preenchendo automaticamente o campo `MAC` / cookie `device_mac` e suportando batida de ponto facial).
 

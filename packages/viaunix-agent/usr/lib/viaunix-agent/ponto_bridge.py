@@ -196,19 +196,25 @@ class _SocketIOHandler(http.server.BaseHTTPRequestHandler):
 
     def _send_text(self, status: int, body: str, content_type: str = "text/plain; charset=UTF-8") -> None:
         raw = body.encode("utf-8")
-        self.send_response(status)
-        self._cors_headers()
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(raw)
+        try:
+            self.send_response(status)
+            self._cors_headers()
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
 
     def do_OPTIONS(self) -> None:  # noqa: N802
-        self.send_response(204)
-        self._cors_headers()
-        self.send_header("Content-Length", "0")
-        self.end_headers()
+        try:
+            self.send_response(204)
+            self._cors_headers()
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
 
     def do_GET(self) -> None:  # noqa: N802
         parsed = urllib.parse.urlparse(self.path)
@@ -227,18 +233,23 @@ class _SocketIOHandler(http.server.BaseHTTPRequestHandler):
 
         if not sid:
             sess = self.server.store.create(eio=eio)
-            handshake = "0" + json.dumps({
+            hs_obj = {
                 "sid": sess.sid,
                 "upgrades": [],
                 "pingInterval": 25000,
                 "pingTimeout": 20000,
-                "maxPayload": 1000000,
-            }, separators=(",", ":"), ensure_ascii=True)
+            }
+            if eio > 3:
+                hs_obj["maxPayload"] = 1000000
+            handshake = "0" + json.dumps(hs_obj, separators=(",", ":"), ensure_ascii=True)
             if eio <= 3:
-                # Socket.IO v2 (EIO=3): servidor ja envia CONNECT (40) e info_servico logo na abertura
+                # Padrao oficial Socket.IO v2 (EIO=3):
+                # 1o GET retorna apenas 0{handshake}; 2o GET (?sid=...) entrega 40 + info_servico
                 info = self.server.store.info_provider()
                 ev_pkt = "42" + json.dumps(["info_servico", info], separators=(",", ":"), ensure_ascii=True)
-                self._send_text(200, encode_eio_payload([handshake, "40", ev_pkt], eio=3))
+                sess.outbox.put("40")
+                sess.outbox.put(ev_pkt)
+                self._send_text(200, encode_eio_payload([handshake], eio=3))
             else:
                 self._send_text(200, encode_eio_payload([handshake], eio=4))
             return
@@ -262,6 +273,12 @@ class _SocketIOHandler(http.server.BaseHTTPRequestHandler):
             packets.append("6" if sess.eio <= 3 else "2")
 
         sess.last_seen = time.time()
+        if any(p.startswith('42["info_servico"') for p in packets):
+            info = self.server.store.info_provider()
+            print(
+                f"[viaunix-agent] ponto_bridge: info_servico entregue (eio={sess.eio}, MAC={info.get('mac') or '-'})",
+                flush=True,
+            )
         self._send_text(200, encode_eio_payload(packets, eio=sess.eio))
 
     def do_POST(self) -> None:  # noqa: N802
