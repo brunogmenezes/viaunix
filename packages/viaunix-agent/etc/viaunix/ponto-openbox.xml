@@ -57,6 +57,9 @@
   <applications>
     <application class="*">
       <decor>no</decor>
+    </application>
+    <application class="Google-chrome*">
+      <decor>no</decor>
       <maximized>yes</maximized>
       <fullscreen>yes</fullscreen>
       <focus>yes</focus>

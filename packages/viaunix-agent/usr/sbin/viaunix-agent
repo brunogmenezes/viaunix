@@ -774,18 +774,52 @@ _POLICY_SYNC_LOCK = threading.Lock()
 _KIOSK_SYNC_LOCK = threading.Lock()
 
 
+def _reconcile_ponto_bridge(active: bool) -> None:
+    """Usa o bridge local na porta 60 apenas como fallback se jupiter-biometria nao estiver instalado."""
+    if ponto_bridge is None:
+        return
+    if active and (kiosk_mgr is None or not kiosk_mgr.is_jupiter_biometria_installed()):
+        ponto_bridge.start_bridge()
+    else:
+        ponto_bridge.stop_bridge()
+
+
+def _bootstrap_kiosk_biometria() -> None:
+    """Em estacoes que ja estavam em Modo Ponto antes do pacote jupiter-biometria existir no APT, instala automaticamente."""
+    if kiosk_mgr is None or not kiosk_mgr.is_kiosk_active():
+        return
+    if kiosk_mgr.is_jupiter_biometria_installed():
+        _reconcile_ponto_bridge(True)
+        return
+    if not _KIOSK_SYNC_LOCK.acquire(blocking=False):
+        return
+    try:
+        if kiosk_mgr.ensure_jupiter_biometria_installed():
+            _reconcile_ponto_bridge(True)
+            if os.path.isdir("/run/systemd/system"):
+                subprocess.run(
+                    ["/usr/bin/systemctl", "restart", "--no-block", "gdm3.service"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=10,
+                )
+    except Exception as exc:
+        print(f"[viaunix-agent] aviso no bootstrap do jupiter-biometria: {exc}", file=sys.stderr, flush=True)
+    finally:
+        _KIOSK_SYNC_LOCK.release()
+
+
 def sync_kiosk_mode(mode: str, url: str) -> None:
     if kiosk_mgr is None:
         return
     if not _KIOSK_SYNC_LOCK.acquire(blocking=False):
         return
     try:
+        # Se vai ativar o modo Ponto e jupiter-biometria sera instalado, libera a porta 60 antes
+        if mode == "ponto" and ponto_bridge is not None and kiosk_mgr.is_jupiter_biometria_installed():
+            ponto_bridge.stop_bridge()
         res = kiosk_mgr.apply_kiosk_state(mode, url)
-        if ponto_bridge is not None:
-            if res.get("mode") == "ponto":
-                ponto_bridge.start_bridge()
-            else:
-                ponto_bridge.stop_bridge()
+        _reconcile_ponto_bridge(res.get("mode") == "ponto")
         if res.get("changed"):
             print(
                 f"[viaunix-agent] modo quiosque atualizado: mode={res['mode'] or 'normal'} url={res['url'] or '-'}",
@@ -823,9 +857,11 @@ def main() -> None:
             sec_policy.reload_saved_nft_threats()
         except Exception:
             pass
-    if kiosk_mgr is not None and ponto_bridge is not None and kiosk_mgr.is_kiosk_active():
+    if kiosk_mgr is not None and kiosk_mgr.is_kiosk_active():
         try:
-            ponto_bridge.start_bridge()
+            _reconcile_ponto_bridge(True)
+            if not kiosk_mgr.is_jupiter_biometria_installed():
+                threading.Thread(target=_bootstrap_kiosk_biometria, daemon=True).start()
         except Exception:
             pass
     rd_cache = ""

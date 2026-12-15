@@ -19,10 +19,46 @@ if command -v xhost >/dev/null 2>&1; then
 fi
 
 # Gerenciador de janelas minimo sem barra, sem menu e sem atalhos
+OB_PID=""
+BIO_LOOP_PID=""
+cleanup() {
+    [ -n "$BIO_LOOP_PID" ] && kill "$BIO_LOOP_PID" 2>/dev/null || true
+    pkill -u "$USER" -f 'jupiter-biometria' 2>/dev/null || true
+    [ -n "$OB_PID" ] && kill "$OB_PID" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
 if command -v openbox >/dev/null 2>&1; then
     openbox --config-file /etc/viaunix/ponto-openbox.xml &
     OB_PID=$!
     sleep 0.5
+fi
+
+# Inicia o servico oficial Jupiter Biometria (leitor USB Futronic FS80H + MAC + porta 60) em segundo plano
+JUPITER_BIO=""
+for b in "/usr/bin/jupiter-biometria" "/opt/Jupiter Biometria/jupiter-biometria"; do
+    if [ -x "$b" ]; then
+        JUPITER_BIO="$b"
+        break
+    fi
+done
+if [ -n "$JUPITER_BIO" ]; then
+    (
+        while true; do
+            "$JUPITER_BIO" >/dev/null 2>&1 || true
+            sleep 2
+        done
+    ) &
+    BIO_LOOP_PID=$!
+    # Aguarda ate 8s a porta 60 subir antes de abrir o Chrome para o MAC/leitor ja virem na 1a carga
+    j=0
+    while [ "$j" -lt 16 ]; do
+        if command -v ss >/dev/null 2>&1 && ss -tln 2>/dev/null | grep -qE '[:.]60[[:space:]]'; then
+            break
+        fi
+        j=$((j + 1))
+        sleep 0.5
+    done
 fi
 
 # Aguarda ate 20s pela rede/DNS no boot frio antes de abrir o aplicativo

@@ -6,6 +6,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 ## [Não lançado]
 
 ### Melhorado
+- `viaunix-agent` 1.3.8 + `scripts/build-packages.sh`: integra o aplicativo oficial **`jupiter-biometria`** (leitor biométrico USB Futronic FS80H + MAC + placa-mãe na porta 60) ao **Modo Estação de Ponto**:
+  - Ao ativar o Modo Ponto (ou ao atualizar uma estação que já está em Modo Ponto), o agente instala automaticamente `jupiter-biometria` via APT (somente nas estações de ponto), libera a porta 60 do bridge de fallback (`ponto_bridge.py`) e inicia o `jupiter-biometria` em segundo plano dentro da sessão travada `viaunix-ponto-session` junto com o portal `https://ponto-v2.jupiter.com.br/` em tela cheia (habilitando ponto por **Biometria Digital Futronic** e **Facial**).
+  - `scripts/build-packages.sh` publica automaticamente `build/cache/jupiter-biometria_*.deb` no repositório APT (`out/debs/`) sem aumentar o tamanho da ISO.
 - `viaunix-agent` 1.3.7 + `manager/static/index.html`: acesso remoto (noVNC) em estações no **Modo Ponto (Quiosque)** agora é **autorizado automaticamente** sem exibir janela de confirmação nem barra de encerramento na tela do quiosque (detectando diretamente a sessão X11 do `openbox` de `viaunix-ponto`, mantendo senha efêmera única e auditoria completa no Manager).
 
 ### Corrigido

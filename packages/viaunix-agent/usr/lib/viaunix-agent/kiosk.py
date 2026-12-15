@@ -34,6 +34,61 @@ KIOSK_XORG_CONF_PATH = "/etc/X11/xorg.conf.d/99-viaunix-ponto-kiosk.conf"
 GDM_CONF_PATH = "/etc/gdm3/daemon.conf"
 ACCOUNTS_USER_PATH = f"/var/lib/AccountsService/users/{KIOSK_USER}"
 POLICY_HASH_PATH = "/var/lib/viaunix-agent/policy.hash"
+JUPITER_BIOMETRIA_BINS = (
+    "/usr/bin/jupiter-biometria",
+    "/opt/Jupiter Biometria/jupiter-biometria",
+)
+
+
+def is_jupiter_biometria_installed() -> bool:
+    return any(os.path.exists(p) for p in JUPITER_BIOMETRIA_BINS)
+
+
+def ensure_jupiter_biometria_installed() -> bool:
+    """Instala jupiter-biometria via APT sob demanda (apenas em estacoes de ponto)."""
+    if is_jupiter_biometria_installed():
+        # Garante que regras de sistema (porta 60, udev Futronic, product_uuid) estejam aplicadas
+        sys_script = "/opt/Jupiter Biometria/resources/app/sistema/instalar-sistema.sh"
+        if os.path.isfile(sys_script) and not os.path.isfile("/etc/sysctl.d/60-jupiter-biometria-porta.conf"):
+            subprocess.run(["/bin/sh", sys_script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        return True
+
+    env = dict(os.environ)
+    env["DEBIAN_FRONTEND"] = "noninteractive"
+    env["PATH"] = "/usr/sbin:/sbin:/usr/bin:/bin"
+    try:
+        subprocess.run(
+            ["/usr/bin/dpkg", "--configure", "-a", "--force-confnew"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=120,
+            env=env,
+        )
+        subprocess.run(
+            ["/usr/bin/apt-get", "update", "-qq"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=120,
+            env=env,
+        )
+        res = subprocess.run(
+            ["/usr/bin/apt-get", "install", "-y", "-o", "Dpkg::Options::=--force-confnew", "jupiter-biometria"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=300,
+            env=env,
+        )
+        if res.returncode == 0 and is_jupiter_biometria_installed():
+            print("[viaunix-agent] jupiter-biometria instalado automaticamente para Estacao de Ponto.", flush=True)
+            return True
+        tail = (res.stdout or "").strip()[-300:]
+        print(f"[viaunix-agent] aviso: nao foi possivel instalar jupiter-biometria via APT ({tail})", flush=True)
+        return False
+    except Exception as exc:
+        print(f"[viaunix-agent] aviso: erro ao instalar jupiter-biometria: {exc}", flush=True)
+        return False
 
 
 def _atomic_write(path: str, content: str, mode: int = 0o644) -> None:
@@ -90,16 +145,23 @@ def is_kiosk_active(path: str = KIOSK_STATE_PATH) -> bool:
 
 
 def _ensure_kiosk_user() -> None:
+    groups = []
+    for g in ("audio", "video", "plugdev"):
+        try:
+            grp.getgrnam(g)
+            groups.append(g)
+        except KeyError:
+            pass
     try:
         pwd.getpwnam(KIOSK_USER)
+        if groups:
+            subprocess.run(
+                ["/usr/sbin/usermod", "-aG", ",".join(groups), KIOSK_USER],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+            )
     except KeyError:
-        groups = []
-        for g in ("audio", "video", "plugdev"):
-            try:
-                grp.getgrnam(g)
-                groups.append(g)
-            except KeyError:
-                pass
         cmd = ["/usr/sbin/useradd", "-m", "-s", "/bin/bash", "-c", "ViaUnix Ponto (Quiosque)"]
         if groups:
             cmd += ["-G", ",".join(groups)]
@@ -230,6 +292,7 @@ def apply_kiosk_state(
     if target_mode == "ponto":
         if manage_system:
             _ensure_kiosk_user()
+            ensure_jupiter_biometria_installed()
         _atomic_write(conf_path, f"MODE=ponto\nURL={target_url}\n", mode=0o644)
         _atomic_write(
             xorg_conf_path,

@@ -73,5 +73,11 @@ else
     fi
 fi
 
+# Jupiter Biometria (publicado no APT para instalacao sob demanda apenas em Estacoes de Ponto)
+CACHED_BIO=$(ls -t build/cache/jupiter-biometria_*.deb ./jupiter-biometria_*.deb 2>/dev/null | head -n 1 || true)
+if [ -n "$CACHED_BIO" ]; then
+    cp "$CACHED_BIO" "$OUT/"
+fi
+
 sh scripts/baixar-chrome.sh
 ls -lh "$OUT"
