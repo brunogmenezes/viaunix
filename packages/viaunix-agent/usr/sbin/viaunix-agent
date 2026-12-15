@@ -26,6 +26,10 @@ try:
     import kiosk as kiosk_mgr  # noqa: E402
 except Exception:
     kiosk_mgr = None
+try:
+    import ponto_bridge  # noqa: E402
+except Exception:
+    ponto_bridge = None
 
 CONF_PATH = "/etc/viaunix/provision.conf"
 STATE_DIR = "/var/lib/viaunix-agent"
@@ -769,6 +773,11 @@ def sync_kiosk_mode(mode: str, url: str) -> None:
         return
     try:
         res = kiosk_mgr.apply_kiosk_state(mode, url)
+        if ponto_bridge is not None:
+            if res.get("mode") == "ponto":
+                ponto_bridge.start_bridge()
+            else:
+                ponto_bridge.stop_bridge()
         if res.get("changed"):
             print(
                 f"[viaunix-agent] modo quiosque atualizado: mode={res['mode'] or 'normal'} url={res['url'] or '-'}",
@@ -804,6 +813,11 @@ def main() -> None:
     if sec_policy is not None:
         try:
             sec_policy.reload_saved_nft_threats()
+        except Exception:
+            pass
+    if kiosk_mgr is not None and ponto_bridge is not None and kiosk_mgr.is_kiosk_active():
+        try:
+            ponto_bridge.start_bridge()
         except Exception:
             pass
     rd_cache = ""

@@ -5,6 +5,9 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+### Corrigido
+- `viaunix-agent` 1.3.4: adiciona bridge local Socket.IO v4 em `127.0.0.1:60` (`/usr/lib/viaunix-agent/ponto_bridge.py`, ativo apenas no modo **Estação de Ponto** e sem conflitar caso já exista driver físico na porta 60) enviando o evento `info_servico` com o **MAC real da placa de rede** e `motherboard_id` da estação para o portal `https://ponto-v2.jupiter.com.br/` (preenchendo automaticamente o campo `MAC` / cookie `device_mac` e suportando batida de ponto facial).
+
 ## [1.2.21] - 2026-12-15
 
 ### Adicionado
