@@ -2,7 +2,7 @@
 
 Arquivo: `config/includes.chroot/etc/nftables.conf` (instalado em `/etc/nftables.conf`, serviço `nftables`).
 
-- Entrada: negada por padrão; permite loopback, conexões já estabelecidas, ICMP limitado, DHCP.
+- Entrada: negada por padrão; permite loopback, conexões já estabelecidas, ICMP limitado, DHCP, MikroTik Neighbor Discovery (MNDP UDP `5678`) e MAC-WinBox/MAC-Telnet (UDP `20561`).
 - Encaminhamento: negado.
 - Saída: liberada.
 - SSH de entrada: desligado (linha comentada na cadeia `input`).

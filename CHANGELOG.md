@@ -5,6 +5,12 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.23] - 2026-12-16
+
+### Alterado
+- `viaunix-firewall` 1.0.6 (`/etc/nftables.conf`): libera permanentemente na cadeia `input` (antes do descarte de broadcast/multicast) os protocolos **MikroTik Neighbor Discovery (MNDP, UDP `5678`)** e **MAC-WinBox / MAC-Telnet (UDP `20561` entrada e retorno)** em todas as estações, permitindo descoberta em Neighbors e conexão por endereço MAC no WinBox sem precisar desativar o firewall.
+- `viaunix-firewall` 1.0.6 (`DEBIAN/postinst`): ao reiniciar `nftables` durante atualização do pacote, recarrega automaticamente `/etc/viaunix/threat-ips.nft` quando presente para preservar a tabela `viaunix_threat` sem interrupção.
+
 ## [1.2.22] - 2026-12-16
 
 ### Adicionado

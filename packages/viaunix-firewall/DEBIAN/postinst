@@ -9,6 +9,9 @@ if [ "$1" = configure ]; then
     if [ -d /run/systemd/system ]; then
         if nft -c -f /etc/nftables.conf; then
             systemctl restart nftables
+            if [ -s /etc/viaunix/threat-ips.nft ]; then
+                nft -f /etc/viaunix/threat-ips.nft >/dev/null 2>&1 || true
+            fi
         else
             echo "AVISO: /etc/nftables.conf com erro de sintaxe; verifique com: nft -c -f /etc/nftables.conf" >&2
         fi
