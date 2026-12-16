@@ -10,10 +10,10 @@ windowPlacement: center
 strings:
     productName:         ViaUnix
     shortProductName:    ViaUnix
-    version:             1.2.21
-    shortVersion:        1.2.21
-    versionedName:       ViaUnix 1.2.21
-    shortVersionedName:  ViaUnix 1.2.21
+    version:             1.2.22
+    shortVersion:        1.2.22
+    versionedName:       ViaUnix 1.2.22
+    shortVersionedName:  ViaUnix 1.2.22
     bootloaderEntryName: ViaUnix
     productUrl:          https://github.com/brunogmenezes/viaunix
     supportUrl:          https://github.com/brunogmenezes/viaunix/issues

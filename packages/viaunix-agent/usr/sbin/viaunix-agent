@@ -646,11 +646,58 @@ def handle_remote_request(cfg: dict, token: str, rreq: dict) -> None:
                         proc.kill()
 
 
+def confirm_user_action(action: str, operator: str, timeout_sec: int = 30) -> tuple[bool, str]:
+    """Exibe aviso com contador de 30s ao usuario logado antes de bloquear/reiniciar/desligar.
+
+    Retorna (pode_executar, detalhe):
+    - Sem usuario logado ou em Modo Quiosque Ponto -> executa imediatamente.
+    - Usuario clicou 'Permitir' (exit 0) -> executa imediatamente.
+    - Usuario clicou 'Nao permitir' / fechou (exit 1) -> cancela a acao.
+    - 30s sem resposta (exit 2 ou timeout) -> executa automaticamente.
+    """
+    user, _uid, g_env = find_graphical_session()
+    if not user:
+        return True, "nenhum usuario logado na tela"
+    if (kiosk_mgr is not None and kiosk_mgr.is_kiosk_active()) or user == "viaunix-ponto":
+        return True, "estacao em Modo Quiosque Ponto"
+    prompt_bin = "/usr/libexec/viaunix-action-prompt"
+    if not os.path.isfile(prompt_bin):
+        return True, "prompt indisponivel"
+
+    env_args = [f"{k}={v}" for k, v in g_env.items()]
+    try:
+        res = subprocess.run(
+            ["/usr/sbin/runuser", "-u", user, "--", "/usr/bin/env"]
+            + env_args
+            + [prompt_bin, action, operator or "Suporte TI", str(timeout_sec)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=timeout_sec + 10,
+        )
+        if res.returncode == 0:
+            return True, f"permitido por '{user}'"
+        if res.returncode == 2:
+            return True, f"sem resposta de '{user}' em {timeout_sec}s (executado automaticamente)"
+        if res.returncode == 1:
+            return False, f"Ação cancelada: recusada pelo usuário '{user}' na estação."
+        err_tail = " | ".join([l.strip() for l in (res.stderr or "").splitlines() if l.strip()][-2:])
+        if err_tail:
+            print(f"[viaunix-agent] action-prompt stderr ({user}): {err_tail}", file=sys.stderr, flush=True)
+        return True, f"aviso indisponivel na sessao de '{user}' (executado automaticamente)"
+    except subprocess.TimeoutExpired:
+        return True, f"sem resposta de '{user}' em {timeout_sec}s (executado automaticamente)"
+    except Exception as exc:
+        print(f"[viaunix-agent] erro ao exibir action-prompt ({user}): {exc}", file=sys.stderr, flush=True)
+        return True, "aviso indisponivel (executado automaticamente)"
+
+
 def run_command(cfg: dict, token: str, cmd: dict) -> None:
     cmd_id = cmd["id"]
     action = cmd["action"]
     payload = cmd.get("payload", "")
     usuario = cmd.get("usuario", "")
+    requested_by = cmd.get("requested_by") or "Suporte TI"
     result_url = f"{cfg['BASE_URL']}/api/agent/command/{cmd_id}/result"
     hdr = {"X-Agent-Token": token}
     env = dict(os.environ)
@@ -658,18 +705,32 @@ def run_command(cfg: dict, token: str, cmd: dict) -> None:
     env["DEBIAN_FRONTEND"] = "noninteractive"
 
     if action == "reboot":
-        post_json(result_url, {"status": "done", "output": "Reiniciando estacao..."}, hdr)
+        allowed, note = confirm_user_action("reboot", requested_by, timeout_sec=30)
+        if not allowed:
+            post_json(result_url, {"status": "rejected", "output": note}, hdr)
+            return
+        post_json(result_url, {"status": "done", "output": f"Reiniciando estação ({note})."}, hdr)
         subprocess.Popen(["/bin/systemctl", "reboot", "-i"], env=env)
         return
 
     if action == "shutdown":
-        post_json(result_url, {"status": "done", "output": "Desligando estacao..."}, hdr)
+        allowed, note = confirm_user_action("shutdown", requested_by, timeout_sec=30)
+        if not allowed:
+            post_json(result_url, {"status": "rejected", "output": note}, hdr)
+            return
+        post_json(result_url, {"status": "done", "output": f"Desligando estação ({note})."}, hdr)
         subprocess.Popen(["/bin/systemctl", "poweroff", "-i"], env=env)
         return
 
     if action == "lock_screen":
+        allowed, note = confirm_user_action("lock_screen", requested_by, timeout_sec=30)
+        if not allowed:
+            post_json(result_url, {"status": "rejected", "output": note}, hdr)
+            return
         res = subprocess.run(["/bin/loginctl", "lock-sessions"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
-        post_json(result_url, {"status": "done" if res.returncode == 0 else "failed", "output": res.stdout or "Sessoes bloqueadas."}, hdr)
+        out_msg = (res.stdout or "").strip()
+        msg = f"Sessões bloqueadas ({note})." + (f"\n{out_msg}" if out_msg else "")
+        post_json(result_url, {"status": "done" if res.returncode == 0 else "failed", "output": msg}, hdr)
         return
 
     if action == "apt_upgrade":

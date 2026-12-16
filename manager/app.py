@@ -1178,7 +1178,7 @@ def agent_heartbeat(body: HeartbeatBody, request: Request, x_agent_token: str = 
             # 2. Proximo comando da fila (se houver)
             cur.execute(
                 """
-                SELECT id, action, payload FROM commands
+                SELECT id, action, payload, requested_by FROM commands
                 WHERE machine_id=%s AND status='pending'
                 ORDER BY id ASC LIMIT 1
                 FOR UPDATE SKIP LOCKED
@@ -1194,6 +1194,7 @@ def agent_heartbeat(body: HeartbeatBody, request: Request, x_agent_token: str = 
                     "action": cmd["action"],
                     "payload": cmd["payload"],
                     "usuario": m["usuario"],
+                    "requested_by": cmd["requested_by"] or "Suporte TI",
                 }
 
             _eff, _src, expected_policy_hash = resolve_machine_policy(cur, m["id"], m.get("group_id"))
@@ -1283,11 +1284,11 @@ def agent_remote_respond(session_id: int, body: RemoteRespondBody, request: Requ
 
 @app.post("/api/agent/command/{cmd_id}/result")
 def agent_command_result(cmd_id: int, body: CommandResultBody, request: Request, x_agent_token: str = Header(default="")):
-    status = body.status if body.status in ("done", "failed") else "failed"
+    status = body.status if body.status in ("done", "failed", "rejected") else "failed"
     with db_conn() as conn:
         with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
             m = get_machine_by_agent_token(cur, x_agent_token)
-            cur.execute("SELECT id, action FROM commands WHERE id=%s AND machine_id=%s", (cmd_id, m["id"]))
+            cur.execute("SELECT id, action, requested_by FROM commands WHERE id=%s AND machine_id=%s", (cmd_id, m["id"]))
             cmd = cur.fetchone()
             if not cmd:
                 raise HTTPException(status_code=404, detail="command_not_found")
@@ -1298,6 +1299,15 @@ def agent_command_result(cmd_id: int, body: CommandResultBody, request: Request,
                     (encrypt_secret(body.new_senha), encrypt_secret(body.new_root_senha or ""), m["id"]),
                 )
                 add_audit(cur, "viaunix-agent", "password_rotated", m["hostname"], client_ip(request), f"cmd={cmd_id}")
+            elif status == "rejected":
+                add_audit(
+                    cur,
+                    "viaunix-agent",
+                    f"cmd:{cmd['action']}:rejected",
+                    m["hostname"],
+                    client_ip(request),
+                    f"cmd={cmd_id} solicitado_por={cmd.get('requested_by') or '-'} · {(body.output or '')[:160]}",
+                )
 
             cur.execute(
                 "UPDATE commands SET status=%s, output=%s, finished_at=NOW() WHERE id=%s",
@@ -2365,6 +2375,28 @@ def list_machine_commands(machine_id: int, user: dict = Depends(require_user)):
         r["created_at"] = r["created_at"].isoformat() if r["created_at"] else None
         r["finished_at"] = r["finished_at"].isoformat() if r["finished_at"] else None
     return {"commands": rows}
+
+
+@app.get("/api/commands/{cmd_id}")
+def get_command_status(cmd_id: int, user: dict = Depends(require_user)):
+    with db_conn() as conn:
+        with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+            cur.execute(
+                """
+                SELECT c.id, c.machine_id, m.hostname, c.action, c.payload, c.status, c.output,
+                       c.requested_by, c.created_at, c.finished_at
+                FROM commands c
+                JOIN machines m ON m.id = c.machine_id
+                WHERE c.id=%s
+                """,
+                (cmd_id,),
+            )
+            r = cur.fetchone()
+            if not r:
+                raise HTTPException(status_code=404, detail="Comando nao encontrado")
+    r["created_at"] = r["created_at"].isoformat() if r["created_at"] else None
+    r["finished_at"] = r["finished_at"].isoformat() if r["finished_at"] else None
+    return r
 
 
 @app.get("/api/audit")

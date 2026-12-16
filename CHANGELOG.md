@@ -5,6 +5,15 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.22] - 2026-12-16
+
+### Adicionado
+- **Aviso com contador de 30s para bloquear, reiniciar e desligar estações** (`viaunix-agent 1.3.9` + `manager/`):
+  - Novo diálogo GTK3 `/usr/libexec/viaunix-action-prompt` exibido na tela do colaborador ao solicitar **Bloquear Tela**, **Reiniciar** ou **Desligar** pelo Manager, informando **quem solicitou** a ação e um **contador regressivo de 30s** com barra de progresso.
+  - Se o usuário clicar em **Não permitir (Cancelar)** (ou fechar o aviso), a ação é **cancelada** e o Manager é notificado imediatamente em tempo real (`status=rejected`, badge **RECUSADO** no histórico, aviso no modal/toast e registro em `audit_log`).
+  - Se o usuário clicar em **Permitir agora** ou **não responder em 30s**, a ação é executada normalmente (estações sem usuário logado ou em **Modo Quiosque Ponto** continuam executando imediatamente).
+  - Novo endpoint `GET /api/commands/{cmd_id}` e acompanhamento ao vivo no Manager após disparar a ação.
+
 ### Melhorado
 - `viaunix-agent` 1.3.8 + `scripts/build-packages.sh`: integra o aplicativo oficial **`jupiter-biometria`** (leitor biométrico USB Futronic FS80H + MAC + placa-mãe na porta 60) ao **Modo Estação de Ponto**:
   - Ao ativar o Modo Ponto (ou ao atualizar uma estação que já está em Modo Ponto), o agente instala automaticamente `jupiter-biometria` via APT (somente nas estações de ponto), libera a porta 60 do bridge de fallback (`ponto_bridge.py`) e inicia o `jupiter-biometria` em segundo plano dentro da sessão travada `viaunix-ponto-session` junto com o portal `https://ponto-v2.jupiter.com.br/` em tela cheia (habilitando ponto por **Biometria Digital Futronic** e **Facial**).

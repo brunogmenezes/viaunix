@@ -3968,20 +3968,100 @@ async function reveal(id) {
 function askCmd(id, action) {
   const m = getMachine(id);
   const label = m ? (m.display_name ? `${m.display_name} (${m.hostname})` : m.hostname) : ('#' + id);
+  const isKiosk = Boolean(m && m.kiosk_mode === 'ponto');
+  const promptNotice = isKiosk
+    ? ' (Modo Quiosque Ponto: executa imediatamente sem aviso na tela.)'
+    : ' Um aviso com contador de 30s será exibido na estação informando que você solicitou a ação — se o usuário recusar, será cancelada; sem resposta em 30s, executa automaticamente.';
   const cfg = {
-    reboot: ['Reiniciar estação', `Deseja reiniciar "${label}" agora?`, 'Reiniciar', true],
-    shutdown: ['Desligar estação', `Deseja desligar "${label}" agora?`, 'Desligar', true],
+    reboot: ['Reiniciar estação', `Deseja reiniciar "${label}"?${promptNotice}`, 'Reiniciar', true],
+    shutdown: ['Desligar estação', `Deseja desligar "${label}"?${promptNotice}`, 'Desligar', true],
     apt_upgrade: ['Atualizar pacotes', `Executar "apt update && full-upgrade" em "${label}"?`, 'Atualizar', false],
-    lock_screen: ['Bloquear tela', `Bloquear imediatamente a tela de "${label}"?`, 'Bloquear', false],
+    lock_screen: ['Bloquear tela', `Deseja bloquear a tela de "${label}"?${promptNotice}`, 'Bloquear', false],
     rotate_password: ['Rotacionar senhas', `Gerar e aplicar novas senhas aleatórias (admin e root) em "${label}"?`, 'Rotacionar', true],
   }[action];
   if (!cfg) return;
+  const needsConfirmWatch = (action === 'reboot' || action === 'shutdown' || action === 'lock_screen');
   confirmModal(cfg[0], cfg[1], cfg[2], cfg[3], async () => {
     try {
-      await api(`/api/machines/${id}/command`, { method: 'POST', body: JSON.stringify({ action }) });
-      toast(`Ação "${cfg[0]}" enviada para ${label} (executa em até 5s).`, 'ok');
+      const res = await api(`/api/machines/${id}/command`, { method: 'POST', body: JSON.stringify({ action }) });
+      if (needsConfirmWatch && res && res.command_id) {
+        watchActionCommand(res.command_id, label, cfg[0], isKiosk);
+      } else {
+        toast(`Ação "${cfg[0]}" enviada para ${label} (executa em até 5s).`, 'ok');
+      }
     } catch (err) { toast(err.message, 'err'); }
   });
+}
+
+let activeActionWatchId = null;
+function watchActionCommand(cmdId, label, actionTitle, isKiosk) {
+  activeActionWatchId = cmdId;
+  const startedAt = Date.now();
+  openModal(`
+    <div class="modal-head">
+      <div>
+        <h3>${ICONS.history} ${esc(actionTitle)} — ${esc(label)}</h3>
+        <div class="sub mono" style="margin-top:3px">Comando #${cmdId}</div>
+      </div>
+      <button class="modal-close" onclick="activeActionWatchId=null;closeModal()" aria-label="Fechar">×</button>
+    </div>
+    <div id="actionWatchBody" style="display:flex;align-items:center;gap:12px;margin:18px 0">
+      <span class="spinner"></span>
+      <span>${isKiosk
+        ? 'Enviando comando para a estação de Ponto...'
+        : 'Aviso com contador de <strong>30s</strong> enviado para a estação. Aguardando resposta do usuário...'}</span>
+    </div>
+    <div class="modal-footer">
+      <button class="ghost" onclick="activeActionWatchId=null;closeModal()">Fechar (acompanhar em segundo plano)</button>
+    </div>
+  `);
+
+  const poll = async () => {
+    try {
+      const c = await api(`/api/commands/${cmdId}`);
+      const modalOpen = activeActionWatchId === cmdId && !document.getElementById('modalBackdrop').classList.contains('hidden');
+      const bodyEl = modalOpen ? document.getElementById('actionWatchBody') : null;
+
+      if (c.status === 'rejected') {
+        const msg = c.output || 'Ação recusada pelo usuário na estação.';
+        if (bodyEl) {
+          bodyEl.innerHTML = `<div class="callout" style="width:100%;border-color:rgba(234,179,8,.45);background:rgba(234,179,8,.10);color:#fde68a"><strong>✖ Recusado pelo usuário</strong><div style="margin-top:4px">${esc(msg)}</div></div>`;
+        }
+        toast(`${actionTitle} em ${label}: recusada pelo usuário.`, 'warn');
+        activeActionWatchId = null;
+        return;
+      }
+      if (c.status === 'done') {
+        const msg = c.output || 'Ação executada com sucesso.';
+        if (bodyEl) {
+          bodyEl.innerHTML = `<div class="callout" style="width:100%;border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.10);color:#bbf7d0"><strong>✔ Ação executada</strong><div style="margin-top:4px">${esc(msg)}</div></div>`;
+        }
+        toast(`${actionTitle} em ${label}: ${msg}`, 'ok');
+        activeActionWatchId = null;
+        return;
+      }
+      if (c.status === 'failed') {
+        const msg = c.output || 'Falha ao executar ação na estação.';
+        if (bodyEl) {
+          bodyEl.innerHTML = `<div class="callout" style="width:100%;border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.12);color:#fecaca"><strong>Falha na execução</strong><div style="margin-top:4px">${esc(msg)}</div></div>`;
+        }
+        toast(`${actionTitle} em ${label}: falha (${msg})`, 'err');
+        activeActionWatchId = null;
+        return;
+      }
+      if ((Date.now() - startedAt) < 55000) {
+        setTimeout(poll, 1500);
+      } else {
+        if (bodyEl) {
+          bodyEl.innerHTML = `<div class="sub">Tempo de espera esgotado no painel. Verifique o <strong>Histórico de Comandos</strong> da estação.</div>`;
+        }
+        activeActionWatchId = null;
+      }
+    } catch (_err) {
+      if ((Date.now() - startedAt) < 55000) setTimeout(poll, 2000);
+    }
+  };
+  setTimeout(poll, 1500);
 }
 
 async function openHistory(id) {
@@ -3989,13 +4069,14 @@ async function openHistory(id) {
   const title = m ? (m.display_name ? `${m.display_name} (${m.hostname})` : m.hostname) : ('#' + id);
   try {
     const d = await api(`/api/machines/${id}/commands`);
-    const badgeMap = { done: 'on', failed: 'off', running: 'info', pending: 'warn' };
+    const badgeMap = { done: 'on', failed: 'off', rejected: 'warn', running: 'info', pending: 'warn' };
+    const statusLabel = { done: 'CONCLUÍDO', failed: 'FALHOU', rejected: 'RECUSADO', running: 'EM EXECUÇÃO', pending: 'PENDENTE' };
     const hist = (d.commands || []).map(c => `
       <div style="margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:12px">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px">
           <span class="mono sub">#${c.id}</span>
           <strong style="color:var(--text)">${esc(c.action)}</strong>
-          <span class="badge ${badgeMap[c.status] || 'warn'}" style="font-size:10px">${esc(c.status.toUpperCase())}</span>
+          <span class="badge ${badgeMap[c.status] || 'warn'}" style="font-size:10px">${esc(statusLabel[c.status] || c.status.toUpperCase())}</span>
           <span class="sub">por ${esc(c.requested_by)} · ${fmtDate(c.created_at)}</span>
         </div>
         ${c.payload ? `<div class="sub mono" style="margin-top:5px;color:var(--blue)">$ ${esc(c.payload)}</div>` : ''}

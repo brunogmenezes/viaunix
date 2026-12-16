@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""ViaUnix - Janela GTK3 de confirmacao com contador de 30s para acoes remotas (bloquear/reiniciar/desligar).
+
+Codigos de saida:
+  0 -> Usuario clicou em "Permitir agora" (executar imediatamente)
+  1 -> Usuario clicou em "Nao permitir" ou fechou a janela (cancelar acao e informar recusa no portal)
+  2 -> Tempo esgotado (30s sem resposta -> executar automaticamente)
+"""
+
+import sys
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+ACTION_META = {
+    "lock_screen": {
+        "window_title": "Solicitação de Bloqueio de Tela — ViaUnix",
+        "heading": "Solicitação de Bloqueio de Tela — Suporte TI",
+        "label": "Bloquear tela da estação",
+        "question": "Você permite bloquear a tela desta estação agora?",
+        "allow_btn": "✔ Permitir bloqueio agora",
+    },
+    "reboot": {
+        "window_title": "Solicitação de Reinicialização — ViaUnix",
+        "heading": "Solicitação de Reinicialização — Suporte TI",
+        "label": "Reiniciar estação",
+        "question": "Salve seus arquivos abertos. Você permite reiniciar esta estação agora?",
+        "allow_btn": "✔ Permitir reinício agora",
+    },
+    "shutdown": {
+        "window_title": "Solicitação de Desligamento — ViaUnix",
+        "heading": "Solicitação de Desligamento — Suporte TI",
+        "label": "Desligar estação",
+        "question": "Salve seus arquivos abertos. Você permite desligar esta estação agora?",
+        "allow_btn": "✔ Permitir desligamento agora",
+    },
+}
+
+CSS = b"""
+window.viaunix-action-prompt {
+    background-color: #0c1b33;
+    border: 2px solid #ff9f1a;
+    border-radius: 12px;
+}
+label { color: #eef4ff; }
+label.title { font-size: 17px; font-weight: bold; color: #ff9f1a; }
+label.question { font-size: 13.5px; color: #dbeafe; }
+label.box-info {
+    background-color: #06101f;
+    border: 1px solid #1d3b6b;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 13px;
+}
+label.timer-lbl {
+    font-size: 13px;
+    font-weight: bold;
+    color: #fbbf24;
+}
+progressbar trough {
+    background-color: #06101f;
+    border: 1px solid #1d3b6b;
+    border-radius: 6px;
+    min-height: 10px;
+}
+progressbar progress {
+    background-color: #ff9f1a;
+    border-radius: 6px;
+    min-height: 10px;
+}
+button.allow {
+    background-image: none;
+    background-color: #2ecc71;
+    color: #06101f;
+    font-weight: bold;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+}
+button.deny {
+    background-image: none;
+    background-color: #e74c3c;
+    color: #ffffff;
+    font-weight: bold;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+}
+"""
+
+
+class ActionPrompt(Gtk.Window):
+    def __init__(self, action: str, operator: str, timeout_sec: int = 30) -> None:
+        meta = ACTION_META.get(action) or {
+            "window_title": "Solicitação de Ação Remota — ViaUnix",
+            "heading": "Solicitação de Ação Remota — Suporte TI",
+            "label": action,
+            "question": "Você permite executar esta ação agora?",
+            "allow_btn": "✔ Permitir agora",
+        }
+        super().__init__(title=meta["window_title"])
+        # Default = 1 (recusado) caso a janela seja fechada no X ou Esc pelo usuario
+        self.exit_code = 1
+        self.total = max(5, int(timeout_sec))
+        self.remaining = self.total
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        screen = Gdk.Screen.get_default()
+        if screen is not None:
+            Gtk.StyleContext.add_provider_for_screen(
+                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
+        self.get_style_context().add_class("viaunix-action-prompt")
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_keep_above(True)
+        self.set_urgency_hint(True)
+        self.set_default_size(490, 270)
+        self.set_resizable(False)
+        self.set_border_width(20)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.add(root)
+
+        title = Gtk.Label(label=meta["heading"])
+        title.get_style_context().add_class("title")
+        title.set_xalign(0.0)
+        root.pack_start(title, False, False, 0)
+
+        info = Gtk.Label()
+        info.get_style_context().add_class("box-info")
+        info.set_xalign(0.0)
+        info.set_line_wrap(True)
+        info.set_markup(
+            f"<b>Solicitado por:</b> {GLib.markup_escape_text(operator)}\n"
+            f"<b>Ação solicitada:</b> {GLib.markup_escape_text(meta['label'])}"
+        )
+        root.pack_start(info, False, False, 0)
+
+        question = Gtk.Label(label=meta["question"])
+        question.get_style_context().add_class("question")
+        question.set_xalign(0.0)
+        question.set_line_wrap(True)
+        root.pack_start(question, False, False, 0)
+
+        self.timer_lbl = Gtk.Label(
+            label=f"Sem resposta, a ação será executada automaticamente em {self.remaining}s."
+        )
+        self.timer_lbl.get_style_context().add_class("timer-lbl")
+        self.timer_lbl.set_xalign(0.0)
+        self.timer_lbl.set_line_wrap(True)
+        root.pack_start(self.timer_lbl, False, False, 0)
+
+        self.progress = Gtk.ProgressBar()
+        self.progress.set_fraction(1.0)
+        root.pack_start(self.progress, False, False, 0)
+
+        btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        root.pack_end(btns, False, False, 0)
+
+        btn_deny = Gtk.Button(label="✖ Não permitir (Cancelar)")
+        btn_deny.get_style_context().add_class("deny")
+        btn_deny.connect("clicked", self.on_deny)
+        btns.pack_start(btn_deny, True, True, 0)
+
+        btn_allow = Gtk.Button(label=meta["allow_btn"])
+        btn_allow.get_style_context().add_class("allow")
+        btn_allow.connect("clicked", self.on_allow)
+        btns.pack_end(btn_allow, True, True, 0)
+
+        self.connect("destroy", Gtk.main_quit)
+        GLib.timeout_add_seconds(1, self.on_tick)
+
+    def on_tick(self) -> bool:
+        self.remaining -= 1
+        if self.remaining <= 0:
+            self.exit_code = 2  # Sem resposta em 30s -> executar automaticamente
+            self.close()
+            return False
+        self.progress.set_fraction(max(0.0, self.remaining / float(self.total)))
+        self.timer_lbl.set_text(
+            f"Sem resposta, a ação será executada automaticamente em {self.remaining}s."
+        )
+        return True
+
+    def on_deny(self, _w) -> None:
+        self.exit_code = 1
+        self.close()
+
+    def on_allow(self, _w) -> None:
+        self.exit_code = 0
+        self.close()
+
+
+def main() -> int:
+    action = sys.argv[1] if len(sys.argv) > 1 else "reboot"
+    operator = sys.argv[2] if len(sys.argv) > 2 else "Suporte TI"
+    try:
+        timeout_sec = int(sys.argv[3]) if len(sys.argv) > 3 else 30
+    except ValueError:
+        timeout_sec = 30
+    win = ActionPrompt(action, operator, timeout_sec=timeout_sec)
+    win.show_all()
+    win.present()
+    Gtk.main()
+    return win.exit_code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
