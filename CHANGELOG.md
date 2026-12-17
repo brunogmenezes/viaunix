@@ -5,6 +5,13 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.25] - 2026-12-17
+
+### Adicionado
+- **Histórico da área de transferência nativo do GNOME (`Super+V` / `Windows+V`)** (`viaunix-base 1.0.17` + `viaunix-branding 1.0.10`):
+  - Instala e habilita por padrão em todas as estações a extensão nativa **`gnome-shell-extension-gpaste`** (`GPaste@gnome-shell-extensions.gnome.org`) + `gpaste-2`, com suporte a histórico de textos e imagens na barra superior do GNOME.
+  - Libera o atalho `<Super>v` do painel de notificações do GNOME (mantendo notificações em `<Super>m`) e vincula **`Windows+V` (`<Super>v`)** ao comando `/usr/bin/gpaste-client show-history` tanto via `dconf` (`04-viaunix-clipboard`) quanto automaticamente no login de usuários já existentes (`/usr/libexec/viaunix-desktop-shortcuts`).
+
 ## [1.2.24] - 2026-12-17
 
 ### Melhorado

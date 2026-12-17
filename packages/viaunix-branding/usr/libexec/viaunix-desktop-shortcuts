@@ -1,5 +1,29 @@
 #!/bin/sh
-# ViaUnix - garante atalhos, extensoes GNOME e iluminacao de teclado (Scroll Lock) no login
+# ViaUnix - garante atalhos, extensoes GNOME, historico de copias (Super+V) e LED de teclado no login
+
+add_custom_keybinding() {
+    SLOT="$1"
+    NAME="$2"
+    CMD="$3"
+    BIND="$4"
+    command -v gsettings >/dev/null 2>&1 || return 0
+
+    CUR=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings 2>/dev/null || echo "@as []")
+    case "$CUR" in
+        *"$SLOT"*) ;;
+        "@as []"|"[]"|"")
+            gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "['$SLOT']" 2>/dev/null || true
+            ;;
+        *)
+            NEW=$(printf '%s' "$CUR" | sed "s|\]$|, '$SLOT']|")
+            gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "$NEW" 2>/dev/null || true
+            ;;
+    esac
+    SCHEMA="org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$SLOT"
+    gsettings set "$SCHEMA" name "$NAME" 2>/dev/null || true
+    gsettings set "$SCHEMA" command "$CMD" 2>/dev/null || true
+    gsettings set "$SCHEMA" binding "$BIND" 2>/dev/null || true
+}
 
 # 1. Atalho do Google Chrome na Area de Trabalho (pt-BR ou en)
 SRC=/usr/share/applications/google-chrome.desktop
@@ -17,34 +41,42 @@ if [ -f "$SRC" ]; then
     fi
 fi
 
-# 2. Garante as extensoes de icones, VPN, Dash to Dock e barra de tarefas ativas tambem em usuarios ja existentes
+# 2. Garante as extensoes de icones, VPN, Dash to Dock, barra de tarefas e GPaste ativas tambem em usuarios ja existentes
 if command -v gnome-extensions >/dev/null 2>&1; then
     gnome-extensions enable ding@rastersoft.com 2>/dev/null || true
     gnome-extensions enable viaunix-vpn@viaunix.local 2>/dev/null || true
     gnome-extensions enable dash-to-dock@micxgx.gmail.com 2>/dev/null || true
     gnome-extensions enable window-list@gnome-shell-extensions.gcampax.github.com 2>/dev/null || true
+    gnome-extensions enable GPaste@gnome-shell-extensions.gnome.org 2>/dev/null || true
 fi
 
 # 3. Garante atalho Scroll Lock -> viaunix-kbd-led toggle (preservando outros atalhos do usuario) e acende LED ao logar
 if [ -x /usr/bin/viaunix-kbd-led ]; then
-    if command -v gsettings >/dev/null 2>&1; then
-        SLOT="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/viaunix-kbd-led/"
-        CUR=$(gsettings get org.gnome.settings-daemon.plugins.media-keys custom-keybindings 2>/dev/null || echo "@as []")
-        case "$CUR" in
-            *"$SLOT"*) ;;
-            "@as []"|"[]"|"")
-                gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "['$SLOT']" 2>/dev/null || true
-                ;;
-            *)
-                NEW=$(printf '%s' "$CUR" | sed "s|\]$|, '$SLOT']|")
-                gsettings set org.gnome.settings-daemon.plugins.media-keys custom-keybindings "$NEW" 2>/dev/null || true
-                ;;
-        esac
-        SCHEMA="org.gnome.settings-daemon.plugins.media-keys.custom-keybinding:$SLOT"
-        gsettings set "$SCHEMA" name 'Alternar LED do teclado' 2>/dev/null || true
-        gsettings set "$SCHEMA" command '/usr/bin/viaunix-kbd-led toggle' 2>/dev/null || true
-        gsettings set "$SCHEMA" binding 'Scroll_Lock' 2>/dev/null || true
-    fi
+    add_custom_keybinding \
+        "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/viaunix-kbd-led/" \
+        "Alternar LED do teclado" \
+        "/usr/bin/viaunix-kbd-led toggle" \
+        "Scroll_Lock"
     /usr/bin/viaunix-kbd-led on 2>/dev/null || true
 fi
+
+# 4. Garante historico de area de transferencia nativo do GNOME (GPaste) no atalho Windows+V (<Super>v)
+if [ -x /usr/bin/gpaste-client ]; then
+    if command -v gsettings >/dev/null 2>&1; then
+        TRAY=$(gsettings get org.gnome.shell.keybindings toggle-message-tray 2>/dev/null || true)
+        case "$TRAY" in
+            *"<Super>v"*)
+                gsettings set org.gnome.shell.keybindings toggle-message-tray "['<Super>m']" 2>/dev/null || true
+                ;;
+        esac
+        gsettings set org.gnome.GPaste images-support true 2>/dev/null || true
+        gsettings set org.gnome.GPaste track-changes true 2>/dev/null || true
+    fi
+    add_custom_keybinding \
+        "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/viaunix-clipboard/" \
+        "Histórico da área de transferência" \
+        "/usr/bin/gpaste-client show-history" \
+        "<Super>v"
+fi
+
 exit 0

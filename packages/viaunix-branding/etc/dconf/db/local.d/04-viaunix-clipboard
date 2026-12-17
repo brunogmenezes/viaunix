@@ -1,0 +1,12 @@
+# ViaUnix - historico de area de transferencia nativo do GNOME (GPaste) no atalho Windows+V (Super+V)
+[org/gnome/shell/keybindings]
+toggle-message-tray=['<Super>m']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/viaunix-clipboard]
+name='Histórico da área de transferência'
+command='/usr/bin/gpaste-client show-history'
+binding='<Super>v'
+
+[org/gnome/GPaste]
+images-support=true
+track-changes=true

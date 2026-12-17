@@ -1,6 +1,6 @@
-# ViaUnix - vincula a tecla Scroll Lock (ou botao de luz do teclado gamer) ao controle de LED
+# ViaUnix - atalhos personalizados padrao (LED do teclado em Scroll Lock e Historico de Copias em Super+V)
 [org/gnome/settings-daemon/plugins/media-keys]
-custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/viaunix-kbd-led/']
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/viaunix-kbd-led/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/viaunix-clipboard/']
 
 [org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/viaunix-kbd-led]
 name='Alternar LED do teclado'
