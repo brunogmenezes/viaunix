@@ -5,6 +5,14 @@ Toda modificação no ViaUnix deve ser registrada aqui **no mesmo commit** que a
 
 ## [Não lançado]
 
+## [1.2.24] - 2026-12-17
+
+### Melhorado
+- **Visual moderno e elegante nos avisos gráficos das estações** (`viaunix-agent 1.3.10`):
+  - Nova biblioteca visual compartilhada `/usr/lib/viaunix-agent/ui_common.py` com cards flutuantes sem moldura nativa, transparência RGBA real, cantos arredondados (`18px`), sombra suave, faixa superior colorida por tipo de alerta (azul para bloqueio/acesso remoto, âmbar para reinício, coral para desligamento), logo ViaUnix e ícones vetoriais desenhados em Cairo.
+  - Redesenho completo de `/usr/libexec/viaunix-action-prompt` (Bloquear / Reiniciar / Desligar) e `/usr/libexec/viaunix-remote-prompt` (Autorização de Acesso Remoto): hierarquia tipográfica limpa, card estruturado de detalhes com chip do operador, barra de progresso fluida (100ms) com contador tabular regressivo (destaque nos últimos 10s), botões modernos com estados `:hover`/`:active`, suporte a `Esc` e proteção contra `Enter` acidental.
+  - Redesenho completo de `/usr/libexec/viaunix-remote-banner` (Acesso Remoto Ativo) em formato **pílula flutuante** no topo da tela com indicador luminoso pulsante em Cairo, chip do operador, cronômetro monoespaçado e botão `Encerrar` estilizado.
+
 ## [1.2.23] - 2026-12-16
 
 ### Alterado

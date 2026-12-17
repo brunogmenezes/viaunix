@@ -1,10 +1,10 @@
 Package: viaunix-agent
-Version: 1.3.9
+Version: 1.3.10
 Architecture: all
 Maintainer: brunogmenezes <brunogmenezes@hotmail.com>
 Section: admin
 Priority: optional
-Depends: python3, python3-gi, gir1.2-gtk-3.0, systemd, viaunix-provision
+Depends: python3, python3-gi, python3-gi-cairo, gir1.2-gtk-3.0, systemd, viaunix-provision
 Description: Agente de gerenciamento remoto e autorizacao de suporte do ViaUnix
  Comunica-se com o ViaUnix Manager por conexao de saida a cada 5s (sem abrir
  portas no firewall), envia telemetria (incl. VPN e RustDesk ID), exibe tela

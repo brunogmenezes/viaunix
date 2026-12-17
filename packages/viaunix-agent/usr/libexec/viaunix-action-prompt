@@ -1,196 +1,228 @@
 #!/usr/bin/env python3
-"""ViaUnix - Janela GTK3 de confirmacao com contador de 30s para acoes remotas (bloquear/reiniciar/desligar).
+"""ViaUnix - Janela GTK3 moderna de confirmacao com contador de 30s (bloquear/reiniciar/desligar).
 
 Codigos de saida:
   0 -> Usuario clicou em "Permitir agora" (executar imediatamente)
-  1 -> Usuario clicou em "Nao permitir" ou fechou a janela (cancelar acao e informar recusa no portal)
+  1 -> Usuario clicou em "Nao permitir", fechou no X ou pressionou Esc (cancelar e informar recusa)
   2 -> Tempo esgotado (30s sem resposta -> executar automaticamente)
 """
 
+from __future__ import annotations
+
+import math
+import os
 import sys
-import gi
+import time
+
+# Permite importar ui_common tanto instalado (/usr/lib/viaunix-agent) quanto no repo local
+for _lib in (
+    "/usr/lib/viaunix-agent",
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "lib", "viaunix-agent")),
+):
+    if os.path.isdir(_lib) and _lib not in sys.path:
+        sys.path.insert(0, _lib)
+
+import gi  # noqa: E402
 
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import GLib, Gtk, Pango  # noqa: E402
+
+import ui_common  # noqa: E402
 
 ACTION_META = {
     "lock_screen": {
-        "window_title": "Solicitação de Bloqueio de Tela — ViaUnix",
-        "heading": "Solicitação de Bloqueio de Tela — Suporte TI",
-        "label": "Bloquear tela da estação",
-        "question": "Você permite bloquear a tela desta estação agora?",
-        "allow_btn": "✔ Permitir bloqueio agora",
+        "window_title": "Bloqueio de Tela — ViaUnix",
+        "badge": "VIAUNIX · SEGURANÇA",
+        "title": "Bloqueio de tela solicitado",
+        "subtitle": "Sua estação será bloqueada para proteger sua sessão ativa.",
+        "action_label": "Bloquear tela da estação",
+        "allow_btn": "Permitir bloqueio",
+        "icon": "lock",
+        "accent": "sky",
     },
     "reboot": {
-        "window_title": "Solicitação de Reinicialização — ViaUnix",
-        "heading": "Solicitação de Reinicialização — Suporte TI",
-        "label": "Reiniciar estação",
-        "question": "Salve seus arquivos abertos. Você permite reiniciar esta estação agora?",
-        "allow_btn": "✔ Permitir reinício agora",
+        "window_title": "Reinicialização — ViaUnix",
+        "badge": "VIAUNIX · MANUTENÇÃO",
+        "title": "Reinicialização solicitada",
+        "subtitle": "Salve seus arquivos abertos antes de permitir o reinício.",
+        "action_label": "Reiniciar estação",
+        "allow_btn": "Permitir reinício",
+        "icon": "reboot",
+        "accent": "amber",
     },
     "shutdown": {
-        "window_title": "Solicitação de Desligamento — ViaUnix",
-        "heading": "Solicitação de Desligamento — Suporte TI",
-        "label": "Desligar estação",
-        "question": "Salve seus arquivos abertos. Você permite desligar esta estação agora?",
-        "allow_btn": "✔ Permitir desligamento agora",
+        "window_title": "Desligamento — ViaUnix",
+        "badge": "VIAUNIX · MANUTENÇÃO",
+        "title": "Desligamento solicitado",
+        "subtitle": "Salve seus arquivos abertos antes de desligar o computador.",
+        "action_label": "Desligar estação",
+        "allow_btn": "Permitir desligamento",
+        "icon": "shutdown",
+        "accent": "rose",
     },
 }
-
-CSS = b"""
-window.viaunix-action-prompt {
-    background-color: #0c1b33;
-    border: 2px solid #ff9f1a;
-    border-radius: 12px;
-}
-label { color: #eef4ff; }
-label.title { font-size: 17px; font-weight: bold; color: #ff9f1a; }
-label.question { font-size: 13.5px; color: #dbeafe; }
-label.box-info {
-    background-color: #06101f;
-    border: 1px solid #1d3b6b;
-    border-radius: 8px;
-    padding: 10px 14px;
-    font-size: 13px;
-}
-label.timer-lbl {
-    font-size: 13px;
-    font-weight: bold;
-    color: #fbbf24;
-}
-progressbar trough {
-    background-color: #06101f;
-    border: 1px solid #1d3b6b;
-    border-radius: 6px;
-    min-height: 10px;
-}
-progressbar progress {
-    background-color: #ff9f1a;
-    border-radius: 6px;
-    min-height: 10px;
-}
-button.allow {
-    background-image: none;
-    background-color: #2ecc71;
-    color: #06101f;
-    font-weight: bold;
-    border: none;
-    border-radius: 8px;
-    padding: 10px 16px;
-}
-button.deny {
-    background-image: none;
-    background-color: #e74c3c;
-    color: #ffffff;
-    font-weight: bold;
-    border: none;
-    border-radius: 8px;
-    padding: 10px 16px;
-}
-"""
 
 
 class ActionPrompt(Gtk.Window):
     def __init__(self, action: str, operator: str, timeout_sec: int = 30) -> None:
         meta = ACTION_META.get(action) or {
-            "window_title": "Solicitação de Ação Remota — ViaUnix",
-            "heading": "Solicitação de Ação Remota — Suporte TI",
-            "label": action,
-            "question": "Você permite executar esta ação agora?",
-            "allow_btn": "✔ Permitir agora",
+            "window_title": "Ação Remota — ViaUnix",
+            "badge": "VIAUNIX · SUPORTE TI",
+            "title": "Ação administrativa solicitada",
+            "subtitle": "A equipe de TI solicitou uma ação nesta estação.",
+            "action_label": action,
+            "allow_btn": "Permitir agora",
+            "icon": "reboot",
+            "accent": "amber",
         }
         super().__init__(title=meta["window_title"])
         # Default = 1 (recusado) caso a janela seja fechada no X ou Esc pelo usuario
         self.exit_code = 1
-        self.total = max(5, int(timeout_sec))
-        self.remaining = self.total
+        self.total = float(max(5, int(timeout_sec)))
+        self.start_ts = time.monotonic()
+        self._last_sec = int(self.total)
+        self._urgent_applied = False
 
-        provider = Gtk.CssProvider()
-        provider.load_from_data(CSS)
-        screen = Gdk.Screen.get_default()
-        if screen is not None:
-            Gtk.StyleContext.add_provider_for_screen(
-                screen, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-            )
+        ui_common.install_css()
+        ui_common.setup_rgba_window(self)
+        ui_common.bind_escape(self, self.on_deny)
 
-        self.get_style_context().add_class("viaunix-action-prompt")
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_keep_above(True)
         self.set_urgency_hint(True)
-        self.set_default_size(490, 270)
         self.set_resizable(False)
-        self.set_border_width(20)
+        self.set_size_request(500, -1)
 
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        self.add(root)
+        # Card principal flutuante com sombra e bordas arredondadas
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        card.get_style_context().add_class("vx-card")
+        self.add(card)
 
-        title = Gtk.Label(label=meta["heading"])
-        title.get_style_context().add_class("title")
-        title.set_xalign(0.0)
-        root.pack_start(title, False, False, 0)
+        # Faixa superior semantica (sky / amber / rose)
+        accent_bar = Gtk.Box()
+        accent_bar.get_style_context().add_class("vx-accent-bar")
+        accent_bar.get_style_context().add_class(f"vx-accent-{meta['accent']}")
+        card.pack_start(accent_bar, False, False, 0)
 
-        info = Gtk.Label()
-        info.get_style_context().add_class("box-info")
-        info.set_xalign(0.0)
-        info.set_line_wrap(True)
-        info.set_markup(
-            f"<b>Solicitado por:</b> {GLib.markup_escape_text(operator)}\n"
-            f"<b>Ação solicitada:</b> {GLib.markup_escape_text(meta['label'])}"
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        body.get_style_context().add_class("vx-card-body")
+        card.pack_start(body, True, True, 0)
+
+        # Cabecalho arrastavel com logo, pilula e botao X
+        header = ui_common.build_header_row(self, meta["badge"], self.on_deny)
+        body.pack_start(header, False, False, 0)
+
+        # Secao Hero: icone vetorial + titulo e subtitulo
+        hero = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        body.pack_start(hero, False, False, 0)
+
+        icon = ui_common.IconBadge(meta["icon"], accent=meta["accent"], size=48)
+        hero.pack_start(icon, False, False, 0)
+
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        titles.set_valign(Gtk.Align.CENTER)
+        hero.pack_start(titles, True, True, 0)
+
+        lbl_title = Gtk.Label(label=meta["title"])
+        lbl_title.get_style_context().add_class("vx-title")
+        lbl_title.set_xalign(0.0)
+        lbl_title.set_line_wrap(True)
+        titles.pack_start(lbl_title, False, False, 0)
+
+        lbl_sub = Gtk.Label(label=meta["subtitle"])
+        lbl_sub.get_style_context().add_class("vx-subtitle")
+        lbl_sub.set_xalign(0.0)
+        lbl_sub.set_line_wrap(True)
+        lbl_sub.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+        lbl_sub.set_max_width_chars(46)
+        titles.pack_start(lbl_sub, False, False, 0)
+
+        # Card interno com detalhes da solicitacao
+        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        details.get_style_context().add_class("vx-details")
+        body.pack_start(details, False, False, 0)
+
+        details.pack_start(
+            ui_common.build_detail_row("SOLICITADO POR", operator or "Suporte TI", chip=True),
+            False, False, 0,
         )
-        root.pack_start(info, False, False, 0)
 
-        question = Gtk.Label(label=meta["question"])
-        question.get_style_context().add_class("question")
-        question.set_xalign(0.0)
-        question.set_line_wrap(True)
-        root.pack_start(question, False, False, 0)
+        div = Gtk.Box()
+        div.get_style_context().add_class("vx-divider")
+        details.pack_start(div, False, False, 0)
 
-        self.timer_lbl = Gtk.Label(
-            label=f"Sem resposta, a ação será executada automaticamente em {self.remaining}s."
+        details.pack_start(
+            ui_common.build_detail_row("AÇÃO", meta["action_label"], chip=False),
+            False, False, 0,
         )
-        self.timer_lbl.get_style_context().add_class("timer-lbl")
-        self.timer_lbl.set_xalign(0.0)
-        self.timer_lbl.set_line_wrap(True)
-        root.pack_start(self.timer_lbl, False, False, 0)
+
+        # Bloco do contador regressivo suave
+        timer_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.pack_start(timer_box, False, False, 0)
+
+        timer_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        timer_box.pack_start(timer_row, False, False, 0)
+
+        timer_hint = Gtk.Label(label="Sem resposta, executará automaticamente em")
+        timer_hint.get_style_context().add_class("vx-timer-hint")
+        timer_hint.set_xalign(0.0)
+        timer_row.pack_start(timer_hint, True, True, 0)
+
+        self.timer_pill = Gtk.Label(label=f"{int(self.total)}s")
+        self.timer_pill.get_style_context().add_class("vx-timer-pill")
+        timer_row.pack_end(self.timer_pill, False, False, 0)
 
         self.progress = Gtk.ProgressBar()
+        self.progress.get_style_context().add_class("vx-progress")
+        self.progress.get_style_context().add_class(f"vx-progress-{meta['accent']}")
         self.progress.set_fraction(1.0)
-        root.pack_start(self.progress, False, False, 0)
+        timer_box.pack_start(self.progress, False, False, 0)
 
+        # Botoes de acao (sem default automatico para evitar Enter acidental)
         btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
-        root.pack_end(btns, False, False, 0)
+        btns.set_homogeneous(True)
+        body.pack_end(btns, False, False, 0)
 
-        btn_deny = Gtk.Button(label="✖ Não permitir (Cancelar)")
-        btn_deny.get_style_context().add_class("deny")
-        btn_deny.connect("clicked", self.on_deny)
+        btn_deny = Gtk.Button(label="Não permitir")
+        btn_deny.get_style_context().add_class("vx-btn-deny")
+        btn_deny.set_can_default(False)
+        btn_deny.connect("clicked", lambda _b: self.on_deny())
         btns.pack_start(btn_deny, True, True, 0)
 
         btn_allow = Gtk.Button(label=meta["allow_btn"])
-        btn_allow.get_style_context().add_class("allow")
-        btn_allow.connect("clicked", self.on_allow)
+        btn_allow.get_style_context().add_class("vx-btn-allow")
+        btn_allow.set_can_default(False)
+        btn_allow.connect("clicked", lambda _b: self.on_allow())
         btns.pack_end(btn_allow, True, True, 0)
 
         self.connect("destroy", Gtk.main_quit)
-        GLib.timeout_add_seconds(1, self.on_tick)
+        # Atualiza a cada 100ms para barra de progresso fluida
+        GLib.timeout_add(100, self.on_tick)
 
     def on_tick(self) -> bool:
-        self.remaining -= 1
-        if self.remaining <= 0:
-            self.exit_code = 2  # Sem resposta em 30s -> executar automaticamente
+        elapsed = time.monotonic() - self.start_ts
+        remaining = max(0.0, self.total - elapsed)
+        if remaining <= 0.0:
+            self.exit_code = 2  # Sem resposta -> executar automaticamente
             self.close()
             return False
-        self.progress.set_fraction(max(0.0, self.remaining / float(self.total)))
-        self.timer_lbl.set_text(
-            f"Sem resposta, a ação será executada automaticamente em {self.remaining}s."
-        )
+
+        self.progress.set_fraction(remaining / self.total)
+        secs = int(math.ceil(remaining))
+        if secs != self._last_sec:
+            self._last_sec = secs
+            self.timer_pill.set_text(f"{secs}s")
+            if secs <= 10 and not self._urgent_applied:
+                self._urgent_applied = True
+                self.timer_pill.get_style_context().add_class("vx-urgent")
         return True
 
-    def on_deny(self, _w) -> None:
+    def on_deny(self) -> None:
         self.exit_code = 1
         self.close()
 
-    def on_allow(self, _w) -> None:
+    def on_allow(self) -> None:
         self.exit_code = 0
         self.close()
 
